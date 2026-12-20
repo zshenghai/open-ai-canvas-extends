@@ -1,0 +1,84 @@
+name: midcloud-studio
+
+x-database: &database
+  CANVAS_DATABASE_DRIVER: postgres
+  DATABASE_URL: ${DATABASE_URL:?Studio database URL required}
+  CANVAS_BACKEND_DATA_DIR: /data
+
+x-runtime: &runtime
+  logging:
+    driver: none
+  cpus: 1
+  mem_limit: 1g
+  pids_limit: 256
+
+services:
+  migrate:
+    <<: *runtime
+    image: midcloud-studio-backend:${STUDIO_VERSION:?Build version required}
+    environment: *database
+    volumes:
+      - /data/midcloud-studio/logs/migrate:/logs
+    entrypoint: ["/bin/sh", "-ec", "exec migrate-schema up >>/logs/migrate.log 2>&1"]
+
+  yingce-agent:
+    <<: *runtime
+    image: midcloud-studio-yingce-agent:${STUDIO_VERSION}
+    command: ["/bin/sh", "-ec", "exec node server.mjs >>/logs/agent.log 2>&1"]
+    environment:
+      YINGCE_AGENT_TOKEN: ${YINGCE_AGENT_TOKEN:?Agent token required}
+      MAX_CONCURRENT_SESSIONS: 2
+      YINGCE_AGENT_SESSION_CAP: 2
+      NODE_MAX_OLD_SPACE_SIZE: 512
+    volumes:
+      - /data/midcloud-studio/logs/agent:/logs
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,noexec,size=512m,mode=1777
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+  backend:
+    <<: *runtime
+    image: midcloud-studio-backend:${STUDIO_VERSION}
+    command: ["/bin/sh", "-ec", "exec yingce-backend >>/logs/backend.log 2>&1"]
+    cpus: 2
+    mem_limit: 3g
+    environment:
+      <<: *database
+      CANVAS_AUTO_MIGRATE: "false"
+      REDIS_URL: ${REDIS_URL:?Studio Redis URL required}
+      CANVAS_WORKER_CONCURRENCY: 2
+      CANVAS_CHANNEL_CONCURRENCY: 2
+      CANVAS_REGISTRATION_ENABLED: "false"
+      CANVAS_PUBLIC_BASE_URL: ${STUDIO_ORIGIN:?Studio origin required}
+      CANVAS_CORS_ORIGINS: ${STUDIO_ORIGIN}
+      YINGCE_AGENT_URL: http://yingce-agent:8081
+      YINGCE_AGENT_TOKEN: ${YINGCE_AGENT_TOKEN}
+      YINGCE_AGENT_BRIDGE_HOST: backend
+    volumes:
+      - /data/midcloud-studio/backend:/data
+      - /data/midcloud-studio/web:/srv/web:ro
+      - /data/midcloud-studio/logs/backend:/logs
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      yingce-agent:
+        condition: service_healthy
+    stop_grace_period: 10m
+    restart: unless-stopped
+
+  web:
+    <<: *runtime
+    image: midcloud-studio-web:${STUDIO_VERSION}
+    entrypoint: ["/bin/sh", "-ec", "exec canvas-web-entrypoint >>/logs/web.log 2>&1"]
+    ports:
+      - "${STUDIO_BIND_IP:?Private IP required}:13000:3000"
+    volumes:
+      - /data/midcloud-studio/web:/usr/share/nginx/html
+      - /data/midcloud-studio/logs/web:/logs
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped

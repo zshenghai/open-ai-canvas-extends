@@ -39,5 +39,5 @@ git status -sb
 
 - **建档**：仅在官方 `AGENTS.md` 增加维护入口，便于新会话找到这两份记录。其余改动是独立的 `extend-*.md`。尚无 Fork 业务扩展、独有迁移或部署记录。撤回文档不涉及数据变更。
 - **2026-12-20 验证**：GitHub 将原 `main` 直接改名为 `midcloud`。推送 `b16de715` 后核对远端只剩该分支，HEAD 指向它。官方最新 Release 为 `v1.9.2`，祖先检查通过，合并预演没有文件变更。已核验文档链接和 Bash、zsh 语法。推送前脚本识别 3 份文档，返回“没有需要运行的检查”。未运行应用构建或业务测试。
-- **下次开发**：确定首项需求和验收条件后按[维护约定](extend-maintenance.md)记录接入点与验证结果。这里仅跟踪 Fork 的差异，官方功能见[功能清单](docs/content/docs/overview/features.mdx)。
+- **MidCloud Studio 单机部署**　[部署与初始化](deploy/midcloud-studio/README.md)合并模型接入、计费、存储和集群分析。[独立编排](extend-compose.studio.yml)使用外部数据库和 Redis，未修改官方文件。已核验迁移、容器健康、HTTPS、首页脚本和公开设置接口。模型、素材与计费仍需带登录状态验收。回退前保留持久化数据并确认数据库版本兼容。
 - **下次升级**：追加日期、旧基线、官方标签和解引用后的提交号、冲突取舍、保留或退场的接入点、验证结果和遗留风险。合入后用 `git log --first-parent --merges --oneline origin/midcloud` 查合并提交。保留首次核对记录。
