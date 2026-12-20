@@ -2,7 +2,7 @@
 
 `origin/midcloud` 是 Fork 唯一长期分支。官方代码只从 `upstream` 获取。开始前核对[交接记录](extend-handover.md)中的远端和最近一次已纳入的官方提交。
 
-GitHub 默认分支也应设为 `midcloud`。首次建线从核实过的 `origin/main` 起步，以它执行首次验证。推送 `midcloud` 后由管理员切换默认分支。确认远端 HEAD 已指向 `midcloud`，且 `git merge-base --is-ancestor origin/main origin/midcloud` 成功，再查开放 PR、分支保护、部署依赖及工作树。仅在获准且没有独有工作时清理旧 `main`。过渡期间不向 `main` 双写，不清理 `upstream/main`。
+GitHub 默认分支已由 `main` 改名为 `midcloud`，无需重建 `origin/main`。旧电脑上的本地 `main` 可能仍有未推送提交。先用 `git log --oneline origin/midcloud..main` 检查独有工作，确认已合入且未被其他工作树占用后才可清理。保留官方跟踪引用 `upstream/main`。
 
 **发布边界**　当前 [发布工作流](.github/workflows/publish-images.yml) 监听 `main` 和 `v*` 标签推送，即使只改文档也可能[更新镜像](.github/scripts/promote-image.sh)。[质量检查](.github/workflows/quality.yml) 由 PR 或其他工作流调用。直接推 `midcloud` 不触发这两条流程。每次升级都要重新核对触发条件。合入源码不包括推送官方标签、改写发行元数据或部署服务器。官方镜像不包含本地扩展，启用[在线更新](docs/content/docs/backend/system-update.mdx)前须另核对产物来源、备份与回退。
 

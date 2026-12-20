@@ -6,7 +6,7 @@
 
 | 2026-12-20 首次核对 | 结果 |
 | --- | --- |
-| Fork | [zshenghai/open-ai-canvas-extends](https://github.com/zshenghai/open-ai-canvas-extends)，建档前默认分支为 `main`，扩展主线为 `midcloud` |
+| Fork | [zshenghai/open-ai-canvas-extends](https://github.com/zshenghai/open-ai-canvas-extends)，`midcloud` 是唯一长期分支和 GitHub 默认分支 |
 | 官方源 | [ddcat-ai/open-ai-canvas](https://github.com/ddcat-ai/open-ai-canvas)，远端名 `upstream` |
 | 已包含的官方标签 | [v1.9.2](https://github.com/ddcat-ai/open-ai-canvas/releases/tag/v1.9.2)，解引用后为 `ff1211f762c9922e5b7ea89e7da69243be1e4c11` |
 | **已纳入的官方提交** | `1d30d601eecaa2645fd9bdd430836d72417353e6`，建档时 Fork 与官方的 `main` 完全相同 |
@@ -38,5 +38,6 @@ git status -sb
 ## 扩展与升级记录
 
 - **建档**：仅在官方 `AGENTS.md` 增加维护入口，便于新会话找到这两份记录。其余改动是独立的 `extend-*.md`。尚无 Fork 业务扩展、独有迁移或部署记录。撤回文档不涉及数据变更。
+- **2026-12-20 验证**：GitHub 将原 `main` 直接改名为 `midcloud`。推送 `b16de715` 后核对远端只剩该分支，HEAD 指向它。官方最新 Release 为 `v1.9.2`，祖先检查通过，合并预演没有文件变更。已核验文档链接和 Bash、zsh 语法。推送前脚本识别 3 份文档，返回“没有需要运行的检查”。未运行应用构建或业务测试。
 - **下次开发**：确定首项需求和验收条件后按[维护约定](extend-maintenance.md)记录接入点与验证结果。这里仅跟踪 Fork 的差异，官方功能见[功能清单](docs/content/docs/overview/features.mdx)。
 - **下次升级**：追加日期、旧基线、官方标签和解引用后的提交号、冲突取舍、保留或退场的接入点、验证结果和遗留风险。合入后用 `git log --first-parent --merges --oneline origin/midcloud` 查合并提交。保留首次核对记录。
