@@ -97,7 +97,7 @@ bun scripts/verify-before-push.mjs
 
 ```bash
 tested=$(git rev-parse HEAD)
-git push --no-follow-tags origin "$tested:refs/heads/main"
+git push --no-follow-tags origin "${tested}:refs/heads/main"
 git fetch --no-tags origin
 git merge-base --is-ancestor "$tested" origin/main
 git ls-remote --symref origin HEAD refs/heads/main
