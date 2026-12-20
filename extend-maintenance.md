@@ -1,8 +1,10 @@
 # 影策 Fork 维护约定
 
-`origin/main` 是 Fork 唯一长期分支。官方代码只从 `upstream` 获取。开始前核对[交接记录](extend-handover.md)中的远端和最近一次已纳入的官方提交。
+`origin/midcloud` 是 Fork 唯一长期分支。官方代码只从 `upstream` 获取。开始前核对[交接记录](extend-handover.md)中的远端和最近一次已纳入的官方提交。
 
-**发布边界**　当前 [发布工作流](.github/workflows/publish-images.yml) 监听 `main` 和 `v*` 标签推送，即使只改文档也可能[更新镜像](.github/scripts/promote-image.sh)。[质量检查](.github/workflows/quality.yml) 由 PR 或其他工作流调用。推 `main` 时如启用了 Actions，发布工作流会调用质量检查。每次升级都要重新核对触发条件。推 `main` 前确认已接受可能触发的镜像发布。合入源码不包括推送官方标签、改写发行元数据或部署服务器。官方镜像不包含本地扩展，启用[在线更新](docs/content/docs/backend/system-update.mdx)前须另核对产物来源、备份与回退。
+GitHub 默认分支也应设为 `midcloud`。首次建线从核实过的 `origin/main` 起步，以它执行首次验证。推送 `midcloud` 后由管理员切换默认分支。确认远端 HEAD 已指向 `midcloud`，且 `git merge-base --is-ancestor origin/main origin/midcloud` 成功，再查开放 PR、分支保护、部署依赖及工作树。仅在获准且没有独有工作时清理旧 `main`。过渡期间不向 `main` 双写，不清理 `upstream/main`。
+
+**发布边界**　当前 [发布工作流](.github/workflows/publish-images.yml) 监听 `main` 和 `v*` 标签推送，即使只改文档也可能[更新镜像](.github/scripts/promote-image.sh)。[质量检查](.github/workflows/quality.yml) 由 PR 或其他工作流调用。直接推 `midcloud` 不触发这两条流程。每次升级都要重新核对触发条件。合入源码不包括推送官方标签、改写发行元数据或部署服务器。官方镜像不包含本地扩展，启用[在线更新](docs/content/docs/backend/system-update.mdx)前须另核对产物来源、备份与回退。
 
 ## 开始开发
 
@@ -11,10 +13,10 @@
 ```bash
 git status -sb
 git fetch --no-tags origin
-git switch -c feat/canvas-example --no-track origin/main
+git switch -c feat/canvas-example --no-track origin/midcloud
 ```
 
-替换示例分支名。只需升级时跳过建功能分支的命令，按下节操作。普通功能和版本升级分开提交。未发布的功能分支在验证前按 AGENTS.md 第 8 节变基到最新 `origin/main`。升级分支必须保留官方祖先关系，主线前进时从新起点重新合并，避免普通 rebase 展平升级历史。
+替换示例分支名。只需升级时跳过建功能分支的命令，按下节操作。普通功能和版本升级分开提交。未发布的功能分支在验证前按 AGENTS.md 第 8 节变基到最新 `origin/midcloud`。升级分支必须保留官方祖先关系，主线前进时从新起点重新合并，避免普通 rebase 展平升级历史。
 
 ## 合入官方版本
 
@@ -27,8 +29,8 @@ git fetch --no-tags origin
 git ls-remote upstream "refs/tags/$tag" "refs/tags/$tag^{}"
 git fetch --no-tags upstream tag "$tag"
 target=$(git rev-parse "refs/tags/$tag^{commit}")
-git merge-base --is-ancestor "$base" origin/main
-git merge-base --is-ancestor "$target" origin/main
+git merge-base --is-ancestor "$base" origin/midcloud
+git merge-base --is-ancestor "$target" origin/midcloud
 ```
 
 核对远端提交与 `target`，附注标签看 `^{}` 那行。标签不符、被移动或旧基线丢失时停止。最后一条返回 0 表示已包含，**到此结束**。只有返回 1 才继续，其他状态为错误。若目标不包含旧基线，先查是否为并行维护线或历史重写，明确取舍后再操作。
@@ -37,15 +39,15 @@ git merge-base --is-ancestor "$target" origin/main
 
 ```bash
 git merge-base --is-ancestor "$base" "$target"
-git diff --name-status "$base" origin/main
+git diff --name-status "$base" origin/midcloud
 git diff --name-status "$base" "$target"
-git merge-tree --write-tree --name-only origin/main "$target"
+git merge-tree --write-tree --name-only origin/midcloud "$target"
 ```
 
 3. 获授权实际升级时才创建分支。保留合并提交，不用 squash、拷贝文件或只改 VERSION 来标记升级。
 
 ```bash
-git switch -c "upgrade/$tag" --no-track origin/main
+git switch -c "upgrade/$tag" --no-track origin/midcloud
 git merge --no-ff --no-commit "$target"
 git diff --name-only --diff-filter=U
 ```
@@ -81,26 +83,26 @@ git diff --name-status "$target" HEAD
 
 ## 验证与推送
 
-在干净的隔离工作树验证最终提交，按 [AGENTS.md](AGENTS.md) 第 8 节和[贡献指南](CONTRIBUTING.md)执行。使用脚本默认基准 `origin/main`。
+在干净的隔离工作树验证最终提交，按 [AGENTS.md](AGENTS.md) 第 8 节和[贡献指南](CONTRIBUTING.md)执行。脚本默认比较 `origin/main`，日常必须显式指定 `--base origin/midcloud`，保留其余默认检查范围。
 
 ```bash
 git fetch --no-tags origin
 git status -sb
-git merge-base --is-ancestor origin/main HEAD
-git diff --check origin/main HEAD
-bun scripts/verify-before-push.mjs
+git merge-base --is-ancestor origin/midcloud HEAD
+git diff --check origin/midcloud HEAD
+bun scripts/verify-before-push.mjs --base origin/midcloud
 ```
 
-脚本按路径选检查。纯文档另查链接、示例命令和基线。升级时补前后端构建（分别在 `web/` 执行 `bun run build`、`backend/` 执行 `go build ./...`）、受影响功能回归及数据检查。插件、独立 Agent、文档站和部署改动另按实际范围验证。记录脚本总结、跳过项和未覆盖的支付插件双架构、PostgreSQL、Redis 等检查。本地跳过项需查看同一提交的 CI，不能将跳过写成通过。
+脚本按路径选检查。纯文档另查链接、示例命令和基线。升级时补前后端构建（分别在 `web/` 执行 `bun run build`、`backend/` 执行 `go build ./...`）、受影响功能回归及数据检查。插件、独立 Agent、文档站和部署改动另按实际范围验证。记录脚本总结、跳过项和未覆盖的支付插件双架构、PostgreSQL、Redis 等检查。直接推送主线没有自动 CI 兜底，不能将跳过写成通过。
 
 用户已授权推送主线、验证通过且提交范围无误时，从已验证分支推送确切提交。遇到并发更新导致拒推，重新同步并验证，禁止强推。
 
 ```bash
 tested=$(git rev-parse HEAD)
-git push --no-follow-tags origin "${tested}:refs/heads/main"
+git push --no-follow-tags origin "${tested}:refs/heads/midcloud"
 git fetch --no-tags origin
-git merge-base --is-ancestor "$tested" origin/main
-git ls-remote --symref origin HEAD refs/heads/main
+git merge-base --is-ancestor "$tested" origin/midcloud
+git ls-remote --symref origin HEAD refs/heads/midcloud
 ```
 
-在干净的本地 `main` 上用 `git merge --ff-only origin/main` 同步。按提交号核对 [Actions](https://github.com/zshenghai/open-ai-canvas-extends/actions) 中的质量检查及镜像发布结果，未运行或无权查看时明确记录。确认远端已包含本次提交后，再检查工作树、开放 PR 和其他协作者的提交。仅在获准时清理本次已合入的临时分支。失败或待验的工作保留分支和阻塞记录。
+在干净的本地 `midcloud` 上用 `git merge --ff-only origin/midcloud` 同步。若触发工作流，按提交号核对 [Actions](https://github.com/zshenghai/open-ai-canvas-extends/actions) 中的质量检查及镜像发布结果，未运行或无权查看时明确记录。确认远端已包含本次提交后，再检查工作树、开放 PR 和其他协作者的提交。仅在获准时清理本次已合入的临时分支。失败或待验的工作保留分支和阻塞记录。

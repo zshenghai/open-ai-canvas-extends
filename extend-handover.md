@@ -1,24 +1,24 @@
 # 影策 Fork 交接
 
-日常开发从 `origin/main` 开始。先读 [AGENTS.md](AGENTS.md) 和 [Fork 维护约定](extend-maintenance.md)。涉及画布文案时再读 [CONTEXT.md](CONTEXT.md)。
+日常开发从 `origin/midcloud` 开始。先读 [AGENTS.md](AGENTS.md) 和 [Fork 维护约定](extend-maintenance.md)。涉及画布文案时再读 [CONTEXT.md](CONTEXT.md)。
 
 ## 官方基线
 
 | 2026-12-20 首次核对 | 结果 |
 | --- | --- |
-| Fork | [zshenghai/open-ai-canvas-extends](https://github.com/zshenghai/open-ai-canvas-extends)，`main` 是长期分支和 GitHub 默认分支 |
+| Fork | [zshenghai/open-ai-canvas-extends](https://github.com/zshenghai/open-ai-canvas-extends)，建档前默认分支为 `main`，扩展主线为 `midcloud` |
 | 官方源 | [ddcat-ai/open-ai-canvas](https://github.com/ddcat-ai/open-ai-canvas)，远端名 `upstream` |
 | 已包含的官方标签 | [v1.9.2](https://github.com/ddcat-ai/open-ai-canvas/releases/tag/v1.9.2)，解引用后为 `ff1211f762c9922e5b7ea89e7da69243be1e4c11` |
 | **已纳入的官方提交** | `1d30d601eecaa2645fd9bdd430836d72417353e6`，建档时 Fork 与官方的 `main` 完全相同 |
 
-[VERSION](VERSION) 仍为 `v1.9.2`，实际起点已多出 28 个官方提交，包含数据库迁移 122–126。盘点扩展从上表的**官方提交**开始。直接与标签比较会把 369 个文件的官方变动算进来。即使以后两端的 `main` 都发生变化，也能通过提交号复核这次起点。
+[VERSION](VERSION) 仍为 `v1.9.2`，实际起点已多出 28 个官方提交，包含数据库迁移 122–126。盘点扩展从上表的**官方提交**开始。直接与标签比较会把 369 个文件的官方变动算进来。即使以后两端的主线 都发生变化，也能通过提交号复核这次起点。
 
 ## 新电脑接手
 
-先配置个人 GitHub 访问权限。以下命令用于全新克隆。已有仓库先看 `git status -sb`、`git branch -vv` 和 `git remote -v`，跳过克隆和已有的远端配置。若地址不匹配，先查原因。远端别名和本机抓取的官方标签不会随分支推送。
+先配置个人 GitHub 访问权限。以下命令用于全新克隆，显式选择 `midcloud`。已有仓库先看 `git status -sb`、`git branch -vv` 和 `git remote -v`，跳过克隆和已有的远端配置。若地址不匹配，先查原因。远端别名和本机抓取的官方标签不会随分支推送。
 
 ```bash
-git clone --branch main git@github.com:zshenghai/open-ai-canvas-extends.git
+git clone --branch midcloud git@github.com:zshenghai/open-ai-canvas-extends.git
 cd open-ai-canvas-extends
 git remote add upstream https://github.com/ddcat-ai/open-ai-canvas.git
 git fetch --no-tags upstream main tag v1.9.2
@@ -31,10 +31,12 @@ git status -sb
 
 两次祖先检查应返回 0，计数应为 28。后续如有升级，按下方最近一次升级记录抓取对应标签并检查其提交已包含在主线。依赖与测试环境见 [贡献指南](CONTRIBUTING.md) 和 [CI 配置](.github/workflows/quality.yml)。当前后端版本要求见 [go.mod](backend/go.mod)，前端使用 Bun。纯维护文档无需安装业务依赖或启动服务。
 
+旧电脑先执行 `git fetch --no-tags origin` 和 `git branch -vv`，没有本地主线时在干净工作区执行 `git switch --track origin/midcloud`。用 `git ls-remote --symref origin HEAD` 核对 GitHub 默认分支，确认已是 `midcloud` 后执行 `git remote set-head origin -a` 更新本机指向。旧 `main` 的处理见[分支约定](extend-maintenance.md)。
+
 本地调试数据用 `.local/project-workbench-debug`，临时文件用 `.local/tmp/`。不要提交真实画布、上传素材、数据库、密钥、连接串或部署环境。测试用合成数据和独立服务。
 
 ## 扩展与升级记录
 
 - **建档**：仅在官方 `AGENTS.md` 增加维护入口，便于新会话找到这两份记录。其余改动是独立的 `extend-*.md`。尚无 Fork 业务扩展、独有迁移或部署记录。撤回文档不涉及数据变更。
 - **下次开发**：确定首项需求和验收条件后按[维护约定](extend-maintenance.md)记录接入点与验证结果。这里仅跟踪 Fork 的差异，官方功能见[功能清单](docs/content/docs/overview/features.mdx)。
-- **下次升级**：追加日期、旧基线、官方标签和解引用后的提交号、冲突取舍、保留或退场的接入点、验证结果和遗留风险。合入后用 `git log --first-parent --merges --oneline origin/main` 查合并提交。保留首次核对记录。
+- **下次升级**：追加日期、旧基线、官方标签和解引用后的提交号、冲突取舍、保留或退场的接入点、验证结果和遗留风险。合入后用 `git log --first-parent --merges --oneline origin/midcloud` 查合并提交。保留首次核对记录。

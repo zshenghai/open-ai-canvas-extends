@@ -1,6 +1,6 @@
 # AGENTS.md
 
-**Fork 维护**　先读[交接记录](extend-handover.md)和[维护约定](extend-maintenance.md)。从 `origin/main` 开发，优先复用现有扩展点，记录必须改动的上游文件及回归结果。第 8 节的变基针对未发布的普通改动，官方版本升级保留合并历史。推送 `main` 可能发布镜像。
+**Fork 维护**　先读[交接记录](extend-handover.md)和[维护约定](extend-maintenance.md)。唯一长期分支为 `midcloud`。第 8 节的同步与推送前验证以 `origin/midcloud` 为准，运行 `bun scripts/verify-before-push.mjs --base origin/midcloud`。普通开发按约定变基，官方升级保留合并历史。优先复用扩展点，记录必须改动的官方文件和回归结果。
 
 本文件是影策仓库中 AI、自动化工具和协作者的工作约定。用户当前任务优先于本文件；本文件优先于个人习惯。所有结论应能回溯到代码、配置、测试、日志或文档，不用历史印象替代现状。
 
