@@ -86,6 +86,7 @@ ADR-0001～0007 的站内手工剪辑方案已随产品减负退场，保留为�
 - [本地开发](content/docs/backend/local-development.mdx)
 - [HTTP API 合同](content/docs/backend/http-api.mdx)
 - [相对深度视频](content/docs/backend/video-depth.mdx)
+- [MiniMax H3 自部署视频](content/docs/backend/minimax-h3-self-hosted-video.mdx)
 - [后端数据库](content/docs/backend/backend-database.mdx)
 - [代码地图](content/docs/backend/code-map.mdx)
 - [待办](content/docs/progress/todo.mdx)

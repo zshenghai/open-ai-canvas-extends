@@ -1,0 +1,43 @@
+---
+title: MiniMax H3 自部署视频
+description: MidCloud MiniMax-H3 自部署视频协议的渠道配置、参数和任务生命周期
+---
+
+# MiniMax H3 自部署视频
+
+`minimax-h3-self-hosted` 是独立声明式协议插件，适配 MidCloud 的 MiniMax-H3 自部署视频接口。它与官方 MiniMax、百炼 MiniMax 和其他 OpenAI 兼容视频协议使用不同请求合同，不能只根据模型名称自动切换。
+
+## 渠道配置
+
+| 配置 | 值 |
+| --- | --- |
+| 协议 | MiniMax H3 自部署视频 API（`minimax-h3-self-hosted`） |
+| Base URL | `https://ai.mid-cloud.cn`，也可以填写同一服务的自定义域名 |
+| API Key | 自部署服务签发的 Bearer Token |
+| 模型 ID | `minimax-h3-std` 或 `minimax-h3-turbo` |
+
+请求路径由插件追加到域名根目录。Base URL 不要填写 `/minimax/self1/v1` 作为路径前缀，插件会直接请求完整路径。
+
+## 生成参数
+
+- 提示词必填，最多 7000 个字符。
+- 时长支持 2–15 秒整数，省略时使用 5 秒。
+- 分辨率支持 `480p`、`720p`、`1080p`，省略时使用 `720p`。
+- 比例支持 `adaptive`、`21:9`、`16:9`、`4:3`、`1:1`、`3:4` 和 `9:16`。有参考素材且未指定比例时使用 `adaptive`，纯文生视频默认 `16:9`。
+
+## 媒体约束
+
+- 图片最多 9 张，参考视频最多 3 个，参考音频最多 3 个。
+- 图片可以作为首帧、尾帧或普通参考图。
+- 尾帧必须和首帧一起提交。
+- 首尾帧不能与参考图片、参考视频或参考音频混用。
+- 参考媒体必须是上游可访问的公网 HTTPS 地址。
+
+## 请求和任务
+
+1. 创建任务使用 `POST /minimax/self1/v1/media/generations`。
+2. 保存响应中的 `task_id`。
+3. 使用同一个 API Key 查询 `GET /minimax/self1/v1/media/tasks/{task_id}`。
+4. 状态为 `succeeded` 时读取 `result.primary_url`。该地址是临时签名地址，平台会立即下载并保存媒体。
+
+`queued` 和 `running` 会继续轮询。失败时优先展示 `error.message`，避免把具体的上游错误替换成笼统提示。
