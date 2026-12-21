@@ -104,6 +104,10 @@
             "type": "string",
             "required": true,
             "mapping": "model",
+            "values": [
+              "minimax-h3-std",
+              "minimax-h3-turbo"
+            ],
             "description": "minimax-h3-std 或 minimax-h3-turbo。"
           },
           {

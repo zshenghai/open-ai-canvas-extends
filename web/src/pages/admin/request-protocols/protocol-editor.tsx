@@ -21,6 +21,7 @@ import {
     nextProtocolVersion,
     parseProtocolManifest,
     protocolCapabilities,
+    protocolExampleModel,
     protocolExampleRequest,
     protocolExampleResponse,
     requestExpressionSource,
@@ -58,7 +59,7 @@ export function ProtocolEditor({ item, baseRelease, copy, onClose, onSaved }: { 
     const capability = provider.capabilities[0];
     const [tab, setTab] = useState("identity");
     const [advanced, setAdvanced] = useState<string>();
-    const [requestText, setRequestText] = useState(() => pretty(protocolExampleRequest()));
+    const [requestText, setRequestText] = useState(() => pretty(protocolExampleRequest(protocolExampleModel(sourceManifest?.contributes.providers?.[0]))));
     const [responseText, setResponseText] = useState(() => pretty(protocolExampleResponse(capability)));
     const [phase, setPhase] = useState<"create" | "poll">(provider.poll ? "poll" : "create");
     const [taskId, setTaskId] = useState("example-task");

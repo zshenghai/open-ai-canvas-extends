@@ -133,13 +133,17 @@ export function parseProtocolManifest(text: string): RequestProtocolManifest {
     return value as RequestProtocolManifest;
 }
 
-export function protocolExampleRequest() {
+export function protocolExampleRequest(model = "example-model") {
     return {
-        model: "example-model",
+        model: model.trim() || "example-model",
         prompt: "人物向镜头走来",
         output: { duration: 10, aspectRatio: "16:9", resolution: "480p" },
         images: [{ url: "https://example.com/reference.png", kind: "image" }],
     };
+}
+
+export function protocolExampleModel(provider?: Pick<RequestProtocolProvider, "parameters">) {
+    return provider?.parameters?.find((parameter) => parameter.name === "model")?.values?.find((value) => value.trim()) || "example-model";
 }
 
 export function protocolExampleResponse(capability: string) {

@@ -10,11 +10,19 @@ export type RequestProtocolOperation = {
     [key: string]: unknown;
 };
 
+export type RequestProtocolParameter = {
+    name: string;
+    type?: string;
+    values?: string[];
+    [key: string]: unknown;
+};
+
 export type RequestProtocolProvider = {
     id: string;
     label: string;
     capabilities: string[];
     scopes: string[];
+    parameters?: RequestProtocolParameter[];
     auth: { type: string; field: string; header?: string; query?: string; prefix?: string; [key: string]: unknown };
     create: RequestProtocolOperation;
     poll?: RequestProtocolOperation;
