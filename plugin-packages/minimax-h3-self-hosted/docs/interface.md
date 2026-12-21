@@ -737,6 +737,9 @@
               },
               {
                 "$ref": "response.result.video_url"
+              },
+              {
+                "$ref": "response.video_url"
               }
             ]
           },
