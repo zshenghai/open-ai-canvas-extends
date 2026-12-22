@@ -332,7 +332,20 @@ func NormalizeModelCapabilityConfigForModel(capability string, protocol string, 
 			return nil, BadAuthRequest(err.Error())
 		}
 		if image.Parameters != nil {
+			// 先补空表，再由参数投影按已启用的画幅和档位裁剪，保留管理员自定义的预设。
+			restoreSeedream := protocol == string(model.ChannelInterfaceVolcengineArkImage) && modelName == seedream55Model &&
+				len(image.Size.Presets) == 0 && imageSizePixelOutbound(&image, protocol)
+			if restoreSeedream {
+				image.Size.Presets = seedream55ImagePresets()
+			}
 			projectImageParameters(&image)
+			if restoreSeedream {
+				if image.Resolution.Supported && len(image.Resolution.Values) == 0 {
+					image.Size.Presets = nil
+				} else if _, ok := singleImageSizeTier(&image); !image.Resolution.Supported && !ok {
+					image.Size.DefaultTier = "2k"
+				}
+			}
 		} else {
 			image.ResolutionUsesQuality = strings.TrimSpace(protocol) == string(model.ChannelInterfaceGeminiImage)
 			fillMissingImageSizePresets(&image, protocol)

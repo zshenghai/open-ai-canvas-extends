@@ -518,7 +518,7 @@ function ImageCapabilityEditor({
         const outputs = profile.parameters.filter((field) => field !== size && !specs.includes(field));
         const changeParameters = (changed: ImageParameter[]) => {
             const parameters = profile.parameters!.map((field) => changed.find((next) => next.name === field.name) || field);
-            onChange?.({ version: 1, image: updateImageParameterSchema(profile, parameters, definitions, protocol) });
+            onChange?.({ version: 1, image: updateImageParameterSchema(profile, parameters, definitions, protocol, model) });
         };
         return withPreview(
             <div className="grid min-w-0 gap-4">
@@ -527,7 +527,16 @@ function ImageCapabilityEditor({
                         <h3 className="text-sm font-semibold">画面规格</h3>
                         <p className="text-xs text-muted-foreground">点选支持值，星标设为默认。</p>
                         <ImageParameterSchemaEditor definitions={definitions} parameters={specs} disabled={disabled} onChange={changeParameters} />
-                        {size && <ImageParameterSizeEditor profile={profile} protocol={protocol} definition={definitions.find((field) => field.name === "size") || size} disabled={disabled} onChange={(image) => onChange?.({ version: 1, image })} />}
+                        {size && (
+                            <ImageParameterSizeEditor
+                                profile={profile}
+                                protocol={protocol}
+                                model={model}
+                                definition={definitions.find((field) => field.name === "size") || size}
+                                disabled={disabled}
+                                onChange={(image) => onChange?.({ version: 1, image })}
+                            />
+                        )}
                     </section>
                 )}
                 {outputs.length > 0 && (

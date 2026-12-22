@@ -1,6 +1,6 @@
 import type { ImageCapabilityConfig } from "@/lib/model-capabilities";
 import type { CapabilitySpec, OptionConstraint } from "@/services/api/logical-models";
-import { DEFAULT_IMAGE_RATIOS, imagePresetForRatio, imageSizeConfigWithPresets } from "./image-size-presets";
+import { DEFAULT_IMAGE_RATIOS, imagePresetForRatio, imageSingleSizeTier, imageSizeConfigWithPresets } from "./image-size-presets";
 import { protocolImageSizePresets } from "./protocol-image-presets";
 
 export type ImageParameterValue = string | number | boolean;
@@ -170,7 +170,7 @@ export function updateImageParameterSize(profile: ImageCapabilityConfig, size: I
     return projectImageParameters({ ...profile, size }, parameters);
 }
 
-export function updateImageParameterSchema(profile: ImageCapabilityConfig, parameters: ImageParameter[], definitions: ImageParameter[] = parameters, protocol?: string): ImageCapabilityConfig {
+export function updateImageParameterSchema(profile: ImageCapabilityConfig, parameters: ImageParameter[], definitions: ImageParameter[] = parameters, protocol?: string, model?: string): ImageCapabilityConfig {
     const resolution = parameters.find((field) => field.name === "imageResolution");
     const size = profile.resolution.supported && resolution?.enabled === false ? { ...profile.size, defaultTier: profile.resolution.default === "auto" ? profile.size.defaultTier : profile.resolution.default } : profile.size;
     const next = projectImageParameters({ ...profile, size }, parameters);
@@ -185,23 +185,24 @@ export function updateImageParameterSchema(profile: ImageCapabilityConfig, param
             ...(profile.size.presets || []).filter((preset) => !values.length || values.includes(preset.ratio) || values.includes(preset.size)).map((preset) => preset.ratio),
         ]),
     ];
-    const initialized = initializeImageRatioDefaults(next, definitions, added, ratios.length ? ratios : DEFAULT_IMAGE_RATIOS, protocol);
+    const initialized = initializeImageRatioDefaults(next, definitions, added, ratios.length ? ratios : DEFAULT_IMAGE_RATIOS, protocol, model);
     if (initialized.size.parameter !== "size" || !initialized.resolution.supported || initialized.resolution.default === profile.resolution.default || !sizeField?.default) return initialized;
     const previous = profile.size.presets?.find((preset) => preset.size === sizeField.default);
     const equivalent = previous && initialized.size.presets?.find((preset) => preset.tier === initialized.resolution.default && preset.ratio === previous.ratio);
     return equivalent?.size && equivalent.size !== initialized.size.default ? updateImageParameterSize(initialized, { ...initialized.size, default: equivalent.size }) : initialized;
 }
 
-export function initializeImageRatioDefaults(profile: ImageCapabilityConfig, definitions: ImageParameter[], tiers?: string[], preferredRatios = DEFAULT_IMAGE_RATIOS, protocol?: string): ImageCapabilityConfig {
+export function initializeImageRatioDefaults(profile: ImageCapabilityConfig, definitions: ImageParameter[], tiers?: string[], preferredRatios = DEFAULT_IMAGE_RATIOS, protocol?: string, model?: string): ImageCapabilityConfig {
     const field = profile.parameters?.find((p) => p.name === "size");
     const definition = definitions.find((p) => p.name === "size");
     if (!field || field.enabled === false || !definition) return profile;
-    const declaredPresets = protocolImageSizePresets(protocol);
+    const declaredPresets = protocolImageSizePresets(protocol, model);
     const ratios = preferredRatios.filter((ratio) => imageParameterAccepts(definition, ratio) || declaredPresets.some((p) => p.ratio === ratio && imageParameterAccepts(definition, p.size)));
     if (!ratios.length) return profile;
     if (!profile.resolution.supported && field.encoding === "pixels" && !definition.values?.length && !profile.size.presets?.length && tiers === undefined) {
         const tier = profile.size.defaultTier || "1k";
-        return projectImageParameters({ ...profile, size: { ...profile.size, defaultTier: tier, presets: ratios.map((ratio) => imagePresetForRatio(tier, ratio)) } }, profile.parameters!);
+        const presets = ratios.map((ratio) => declaredPresets.find((p) => p.tier === tier && p.ratio === ratio) ?? imagePresetForRatio(tier, ratio));
+        return projectImageParameters({ ...profile, size: { ...profile.size, defaultTier: tier, presets } }, profile.parameters!);
     }
     if (!profile.resolution.supported && field.encoding !== "pixels" && tiers === undefined) {
         return projectImageParameters(
@@ -266,7 +267,7 @@ export function resolveImageParameters(profile: ImageCapabilityConfig, definitio
         if (name === "size") field.encoding = targetEncoding || configured.get(name)?.encoding || (profile.size.parameter === "size" ? "pixels" : "ratio");
         definitions.push(field);
     }
-    const defaults = protocolImageSizePresets(protocol);
+    const defaults = protocolImageSizePresets(protocol, model);
     const resolutionDefaults = defaults.length > 0 || protocol === "gemini-image";
     const applicable = definitions.filter((p) => imageHostControls.has(p.name) || imageParameterAppliesTo(p, model));
     const importAutomaticResolution = protocol === "openai-image" && !configured.has("imageResolution") && !profile.resolution.values.length && profile.size.default === "auto";
@@ -356,7 +357,7 @@ export function resolveImageParameters(profile: ImageCapabilityConfig, definitio
     for (const field of configured.values()) if (!parameters.some((p) => p.name === field.name)) parameters.push({ ...field });
     if (importAutomaticResolution) for (const field of parameters) if (field.name === "imageResolution" && imageParameterAccepts(field, "auto")) field.default = "auto";
     let resolved = projectImageParameters(profile, parameters);
-    const defaultResolution = definitions.find((p) => p.name === "imageResolution")?.default;
+    const defaultResolution = protocol === "volcengine-ark-image" ? (imageSingleSizeTier(resolved) ?? resolutionDefinition?.default) : resolutionDefinition?.default;
     if (resolutionDefaults && !resolved.size.defaultTier && defaultResolution && defaultResolution !== "auto") resolved = { ...resolved, size: { ...resolved.size, defaultTier: String(defaultResolution) } };
     if (!defaults.length || profile.size.presets?.length) return resolved;
     const size = parameters.find((p) => p.name === "size" && p.enabled !== false);

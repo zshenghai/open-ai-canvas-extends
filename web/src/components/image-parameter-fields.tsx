@@ -406,13 +406,16 @@ export function ImageParameterSizeEditor({
     disabled,
     onChange,
     protocol,
+    model,
 }: {
     profile: ImageCapabilityConfig;
     definition: ImageParameter;
     disabled?: boolean;
     onChange: (profile: ImageCapabilityConfig) => void;
     protocol?: string;
+    model?: string;
 }) {
+    const defaultPresets = protocolImageSizePresets(protocol, model);
     const definition = { ...commonImageParameter("size")!, encoding: declared.encoding, required: declared.required };
     const [draft, setDraft] = useState("");
     const [error, setError] = useState("");
@@ -428,6 +431,7 @@ export function ImageParameterSizeEditor({
                 profile.parameters!.map((p) => (p.name === "size" ? { ...p, ...patch } : p)),
                 [definition],
                 protocol,
+                model,
             ),
         );
     const updateSize = (size: ImageCapabilityConfig["size"]) => {
@@ -479,18 +483,9 @@ export function ImageParameterSizeEditor({
                         tiers={tiers}
                         grouped={grouped}
                         ratios={
-                            definition.values?.length
-                                ? [
-                                      ...new Set([
-                                          ...definition.values.filter((v) => String(v).includes(":")).map(String),
-                                          ...protocolImageSizePresets(protocol)
-                                              .filter((p) => imageParameterAccepts(definition, p.size))
-                                              .map((p) => p.ratio),
-                                      ]),
-                                  ]
-                                : undefined
+                            definition.values?.length ? [...new Set([...definition.values.filter((v) => String(v).includes(":")).map(String), ...defaultPresets.filter((p) => imageParameterAccepts(definition, p.size)).map((p) => p.ratio)])] : undefined
                         }
-                        defaultPresets={protocolImageSizePresets(protocol)}
+                        defaultPresets={defaultPresets}
                         allowCustomRatio={!definition.values?.length}
                         disabled={disabled}
                         onClearDefault={!definition.required ? () => updateField({ default: undefined }) : undefined}

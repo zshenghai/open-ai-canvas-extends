@@ -186,8 +186,9 @@ export function updateChannelModelUpstreamCapabilities(values: ChannelModelFormV
         const profile = values.capabilityConfig || defaultModelCapabilityConfig(values.protocol, values.providerModelKey || values.modelKey);
         if (profile.image) {
             const fresh = profile.image.parameters?.length === 0;
-            const resolved = resolveImageParameters(profile.image, definitions || [], values.providerModelKey?.trim() || values.modelKey.trim(), values.protocol, target?.create);
-            return { ...values, capabilityConfig: { ...profile, image: fresh ? initializeImageRatioDefaults(resolved, resolved.parameters!, undefined, undefined, values.protocol) : resolved } };
+            const model = values.providerModelKey?.trim() || values.modelKey.trim();
+            const resolved = resolveImageParameters(profile.image, definitions || [], model, values.protocol, target?.create);
+            return { ...values, capabilityConfig: { ...profile, image: fresh ? initializeImageRatioDefaults(resolved, resolved.parameters!, undefined, undefined, values.protocol, model) : resolved } };
         }
     }
     if (values.capability !== "image" || values.protocol !== "cangyuan-midjourney-v82") return values;
