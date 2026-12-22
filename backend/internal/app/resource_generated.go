@@ -288,6 +288,10 @@ func resourceFileExtension(fileName string, mimeType string, kind string) string
 		return ext
 	}
 	cleanMimeType := strings.TrimSpace(strings.Split(mimeType, ";")[0])
+	// Windows may list .m4v before .mp4 for video/mp4. Providers expect .mp4.
+	if strings.EqualFold(cleanMimeType, "video/mp4") {
+		return ".mp4"
+	}
 	if extensions, err := mime.ExtensionsByType(cleanMimeType); err == nil && len(extensions) > 0 {
 		return strings.ToLower(extensions[0])
 	}

@@ -847,6 +847,7 @@ func TestHydrateNewAPIChannel1ResourceUsesSignedLocalURL(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	defer server.Close()
 	svc := newResourceTestService(t)
+	svc.dataDir = channelTestDataDir(t)
 	settingJSON, _ := json.Marshal(ossSettingValue{Provider: "aliyun", PublicBaseURL: "https://127.0.0.1"})
 	if err := svc.repo.SaveSystemSetting(&model.SystemSetting{Key: ossSettingKey, ValueJSON: string(settingJSON)}); err != nil {
 		t.Fatal(err)
@@ -859,12 +860,43 @@ func TestHydrateNewAPIChannel1ResourceUsesSignedLocalURL(t *testing.T) {
 	if err := svc.hydrateProviderMedia("user-1", &media, providerMediaHydrationPolicy{requireURL: true}); err != nil {
 		t.Fatalf("hydrateProviderMedia() error = %v", err)
 	}
-	if !strings.HasPrefix(media.URL, "https://127.0.0.1/api/public/resources/resource-local/file?") || !strings.Contains(media.URL, "signature=") || media.DataURL != "" {
-		t.Fatalf("media = %#v", media)
+	parsedURL, err := url.Parse(media.URL)
+	if err != nil || parsedURL.Scheme != "https" || parsedURL.Host != "127.0.0.1" || parsedURL.Path != "/api/public/resources/resource-local/file/resource.png" || parsedURL.Query().Get("signature") == "" || media.DataURL != "" {
+		t.Fatal("expected a signed HTTPS URL for the local PNG without inline data")
 	}
 	stored, err := svc.repo.Resource("resource-local")
 	if err != nil || stored.Provider != "local" {
 		t.Fatalf("resource provider changed: %#v, %v", stored, err)
+	}
+}
+
+func TestSignedResourceAccessURLAddsMediaFilenameExtension(t *testing.T) {
+	svc := newResourceTestService(t)
+	svc.dataDir = channelTestDataDir(t)
+	cases := []struct {
+		name     string
+		resource model.Resource
+		wantPath string
+	}{
+		{name: "image object key", resource: model.Resource{ID: "image", ObjectKey: "source.png", MimeType: "image/png", Kind: "image"}, wantPath: "/api/public/resources/image/file/resource.png"},
+		{name: "mime type fallback", resource: model.Resource{ID: "mime-video", MimeType: "video/mp4"}, wantPath: "/api/public/resources/mime-video/file/resource.mp4"},
+		{name: "video kind fallback", resource: model.Resource{ID: "video", Kind: "video"}, wantPath: "/api/public/resources/video/file/resource.mp4"},
+		{name: "audio kind fallback", resource: model.Resource{ID: "audio", Kind: "audio"}, wantPath: "/api/public/resources/audio/file/resource.mp3"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			value, err := svc.signedResourceAccessURL(&tc.resource, assets.VariantOriginal, time.Now().Add(time.Hour), false)
+			if err != nil {
+				t.Fatalf("signedResourceAccessURL() error = %v", err)
+			}
+			parsed, err := url.Parse(value)
+			if err != nil {
+				t.Fatal("invalid signed resource URL")
+			}
+			if parsed.Path != tc.wantPath {
+				t.Fatalf("signedResourceAccessURL() path = %q, want %q", parsed.Path, tc.wantPath)
+			}
+		})
 	}
 }
 

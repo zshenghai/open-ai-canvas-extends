@@ -259,7 +259,13 @@ func (s *Service) signedResourceAccessURL(resource *model.Resource, variant asse
 	if err != nil {
 		return "", err
 	}
-	u := &url.URL{Path: "/api/public/resources/" + url.PathEscape(resource.ID) + "/file"}
+	// Some providers infer the media type from the URL path and reject a
+	// path without a filename extension. The delivery handler accepts the
+	// optional filename segment and authorization remains bound to the
+	// resource ID, variant, expiry, and signature.
+	extension := resourceFileExtension(resource.ObjectKey, resource.MimeType, resource.Kind)
+	filename := "resource" + extension
+	u := &url.URL{Path: "/api/public/resources/" + url.PathEscape(resource.ID) + "/file/" + url.PathEscape(filename)}
 	q := u.Query()
 	q.Set("expires", expiry)
 	q.Set("signature", signature)
