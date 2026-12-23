@@ -129,8 +129,12 @@ func (s *Service) EnsureBuiltinSkills() error {
 		if current.AdminContentEditedAt != nil && current.CurrentVersionID != "" {
 			continue
 		}
-		current.Instruction = item.skill.Instruction
-		if err := s.addSkillArchiveVersion(&current, item.archive, "builtin", "", "", "", "", false); err != nil {
+		// 保存新版本会写回整条技能记录，使用刚同步的名称、说明和管理员保留的字段。
+		updated, err := s.repo.SkillAnyStatus(item.skill.ID)
+		if err != nil {
+			return err
+		}
+		if err := s.addSkillArchiveVersion(updated, item.archive, "builtin", "", "", "", "", false); err != nil {
 			return fmt.Errorf("同步内置技能 %s 文件包失败: %w", item.skill.ID, err)
 		}
 	}
@@ -396,7 +400,7 @@ func normalizeBuiltinSkillMetadata(skillID string, metadata builtinSkillMetadata
 		metadata.Owner = "yingce-system"
 	}
 	if metadata.Author == "" {
-		metadata.Author = "影策"
+		metadata.Author = kernel.DefaultBrandName
 	}
 	if metadata.Tag == "" {
 		metadata.Tag = "others"

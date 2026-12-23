@@ -3,6 +3,7 @@ package skills
 import (
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -84,7 +85,10 @@ func TestInstalledDramaWorkflowUpgradeExposesStudioMethods(t *testing.T) {
 		t.Fatal(err)
 	}
 	oldArchive.Metadata.Version = "1.8.0"
-	if err := svc.createSeedSkill(builtinSkillPackage{skill: model.Skill{ID: workflowID, OwnerID: "yingce-system", SourceType: "builtin", Source: 3, Status: model.SkillStatusEnabled, Instruction: oldBody}, archive: oldArchive}); err != nil {
+	if err := svc.createSeedSkill(builtinSkillPackage{skill: model.Skill{
+		ID: workflowID, OwnerID: "yingce-system", SourceType: "builtin", Source: 3, Status: model.SkillStatusEnabled,
+		Name: "影策短剧制作工作流", Description: "在影策画布上制作短剧。", Instruction: oldBody,
+	}, archive: oldArchive}); err != nil {
 		t.Fatal(err)
 	}
 	createSkillTestUser(t, db, "studio-reader", model.UserRoleUser, model.UserStatusActive)
@@ -106,6 +110,9 @@ func TestInstalledDramaWorkflowUpgradeExposesStudioMethods(t *testing.T) {
 	installed, err := svc.AddedSkills("studio-reader")
 	if err != nil || len(installed) != 1 || installed[0].SkillID != workflowID || installed[0].VersionID == previous.VersionID || installed[0].Version == previous.Version {
 		t.Fatalf("installed workflow after upgrade: %+v, %v", installed, err)
+	}
+	if installed[0].SkillName != "中云短剧制作工作流" || !strings.Contains(installed[0].Description, "中云画布") {
+		t.Fatalf("unexpected workflow after upgrade: %q, %q", installed[0].SkillName, installed[0].Description)
 	}
 	version, err := svc.repo.SkillVersion(previous.VersionID)
 	if err != nil {
@@ -139,6 +146,57 @@ func TestInstalledDramaWorkflowUpgradeExposesStudioMethods(t *testing.T) {
 	selected, err = reader.ReadText(segmentPath)
 	if err != nil || selected != string(shipped) {
 		t.Fatalf("selected guide after upgrade did not match embedded package: %v", err)
+	}
+}
+
+func TestBuiltinWorkflowUpgradePreservesAdminPresentation(t *testing.T) {
+	svc, _ := newCatalogTest(t)
+	const workflowID = "yingce-short-drama-workflow"
+	packages, err := loadBuiltinSkillPackages(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var currentPackage builtinSkillPackage
+	for _, item := range packages {
+		if item.skill.ID == workflowID {
+			currentPackage = item
+			break
+		}
+	}
+	if currentPackage.skill.ID == "" {
+		t.Fatal("built-in drama workflow package was not loaded")
+	}
+	const oldBody = "# 旧版工作流\n\n旧内容。"
+	archive, err := archiveFromZip(skillZip(t, map[string]string{"SKILL.md": oldBody}), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	archive.Metadata.Version = "1.8.0"
+	editedAt := time.Now()
+	const customName = "团队自定义工作流"
+	const customDescription = "团队自己的工作流说明。"
+	if err := svc.createSeedSkill(builtinSkillPackage{
+		skill: model.Skill{
+			ID: workflowID, OwnerID: "yingce-system", SourceType: "builtin", Source: 3, Status: model.SkillStatusEnabled,
+			Name: customName, Description: customDescription, Instruction: oldBody, AdminInfoEditedAt: &editedAt,
+		},
+		archive: archive,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	before, err := svc.repo.SkillAnyStatus(workflowID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.EnsureBuiltinSkills(); err != nil {
+		t.Fatal(err)
+	}
+	after, err := svc.repo.SkillAnyStatus(workflowID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.Name != customName || after.Description != customDescription || after.CurrentVersionID == before.CurrentVersionID || after.ContentHash != currentPackage.archive.ContentHash {
+		t.Fatalf("built-in content upgrade changed administrator presentation or missed package update: %#v", after)
 	}
 }
 
@@ -304,6 +362,10 @@ func TestBuiltinSkillPackageMetadataParser(t *testing.T) {
 	}
 	if metadata.Name != "测试" || metadata.Description != "描述" || metadata.Version != "1.0.0" || metadata.Tag != "drama" {
 		t.Fatalf("metadata = %#v", metadata)
+	}
+	normalized, err := normalizeBuiltinSkillMetadata("test-skill", metadata)
+	if err != nil || normalized.Author != "中云" {
+		t.Fatalf("default author = %q, %v", normalized.Author, err)
 	}
 	if _, err := parseBuiltinSkillMetadata([]byte("# no frontmatter")); err == nil {
 		t.Fatal("expected missing frontmatter error")

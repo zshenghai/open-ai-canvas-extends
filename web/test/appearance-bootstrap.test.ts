@@ -1,19 +1,29 @@
 import { expect, test } from "bun:test";
 
-import { appearanceLogoURL, normalizePublicAppearance } from "../src/stores/use-appearance-store";
+import { appearanceLogoURL, brandStudioLabel, normalizePublicAppearance } from "../src/stores/use-appearance-store";
 import { moduleGroupSource } from "./helpers/module-group-source";
 
 test("initial HTML exposes crawlable default metadata before the public appearance is resolved", async () => {
     const [html, mainSource] = await Promise.all([Bun.file(new URL("../index.html", import.meta.url)).text(), Bun.file(new URL("../src/main.tsx", import.meta.url)).text()]);
 
-    expect(html).toContain("<title>影策</title>");
-    expect(html).toContain('<meta name="description" content="影策，面向 AI 影视与短剧创作的工作台。" />');
+    expect(html).toContain("<title>中云</title>");
+    expect(html).toContain('<meta name="description" content="中云，面向 AI 影视与短剧创作的工作台。" />');
     expect(html).toContain('<meta name="robots" content="index,follow" />');
     expect(html).toContain('<link rel="canonical" href="/" vite-ignore />');
     expect(html).toContain('<link rel="sitemap" type="application/xml" href="/sitemap.xml" />');
     expect(mainSource).toContain("bootstrapAppearance()");
     expect(mainSource).toContain('import("./application")');
     expect(mainSource.indexOf("bootstrapAppearance()")).toBeLessThan(mainSource.indexOf('import("./application")'));
+});
+
+test("default site, studio and assistant names agree with the bundled page", () => {
+    const appearance = normalizePublicAppearance();
+    expect(appearance.brandName).toBe("中云");
+    expect(appearance.canvas?.agentName).toBe("中云");
+    expect(appearance.seoTitle).toBe("中云");
+    expect(appearance.seoDescription).toBe("中云，面向 AI 影视与短剧创作的工作台。");
+    expect(appearance.footerCopyright).toContain("中云");
+    expect(brandStudioLabel(appearance)).toBe("MIDCLOUD STUDIO");
 });
 
 test("a custom login video never falls back to the built-in poster", () => {
@@ -29,6 +39,7 @@ test("a custom login video never falls back to the built-in poster", () => {
     });
 
     expect(appearance.brandName).toBe("HIMA Studio");
+    expect(brandStudioLabel(appearance)).toBe("HIMA STUDIO");
     expect(appearance.brandSlug).toBe("hima-studio");
     expect(appearance.authHeroTitle).toBe("把灵感，\n变成可见的故事。");
     expect(appearance.authHeroDescription).toBe("从同一个创作空间持续推进。");
@@ -125,10 +136,10 @@ test("object storage can adopt the configured English brand identifier without r
     expect(source).toContain("setting.pathPrefix || DEFAULT_OSS_PATH_PREFIX");
 });
 
-test("appearance management exposes a server-side reset to the built-in Yingce brand", async () => {
+test("appearance management exposes a server-side reset to the built-in MidCloud brand", async () => {
     const [pageSource, apiSource] = await Promise.all([Promise.resolve(moduleGroupSource("pages/admin/settings/appearance-settings-page.tsx")), Bun.file(new URL("../src/services/api/appearance.ts", import.meta.url)).text()]);
 
-    expect(pageSource).toContain("恢复影策默认");
+    expect(pageSource).toContain("恢复中云默认");
     expect(pageSource).toContain("resetAdminAppearance()");
     expect(pageSource).toContain("已上传文件仍保留在存储资源中");
     expect(apiSource).toContain('http.delete<{ setting: AdminAppearance }>("/admin/settings/appearance")');

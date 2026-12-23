@@ -1,4 +1,4 @@
-影策灵感库 · 来源与署名
+中云灵感库 · 来源与署名
 
 awesome-seedance（视频提示词与案例封面）
 https://github.com/LearnPrompt/awesome-seedance
