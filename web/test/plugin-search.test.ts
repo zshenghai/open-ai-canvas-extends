@@ -38,6 +38,11 @@ describe("plugin search", () => {
         expect(pluginMatchesSearch(manifest, "/api/v3")).toBe(true);
     });
 
+    test("matches the rebranded platform author in displayed search text", () => {
+        expect(pluginMatchesSearch(manifest, "中云")).toBe(true);
+        expect(manifest.author).toBe("影策");
+    });
+
     test("requires every query token and ignores unindexed fields", () => {
         expect(pluginMatchesSearch(manifest, "火山 其他不存在")).toBe(false);
         expect(pluginMatchesSearch(manifest, "720p")).toBe(false);

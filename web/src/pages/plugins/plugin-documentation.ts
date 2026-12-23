@@ -1,4 +1,5 @@
 import type { PluginManifest } from "@/lib/plugins/plugin-types";
+import { displayBrandText, pluginAttribution } from "@/lib/extend-brand";
 
 const permissionLabels: Record<string, string> = {
     "canvas.read": "读取画布",
@@ -17,10 +18,12 @@ export function pluginPermissionLabel(permission: string) {
     return permissionLabels[permission] || permission;
 }
 
-export function getPluginDocumentation(manifest: PluginManifest) {
-    if (manifest.documentation?.trim()) return manifest.documentation.trim();
+export function getPluginDocumentation(manifest: PluginManifest, source?: string) {
+    const documentation = manifest.documentation?.trim();
+    if (documentation) return source === "uploaded" ? documentation : displayBrandText(documentation);
 
     const capabilities = (manifest.permissions || []).map(pluginPermissionLabel);
+    const attribution = pluginAttribution(manifest.author);
     return [
         `# ${manifest.name}`,
         "",
@@ -28,7 +31,7 @@ export function getPluginDocumentation(manifest: PluginManifest) {
         "",
         "## 插件信息",
         "",
-        `- 作者：${manifest.author || "未声明"}`,
+        `- ${attribution.label}：${attribution.value || "未声明"}`,
         `- 版本：${manifest.version}`,
         `- 能力：${capabilities.join("、") || "未声明"}`,
         "",

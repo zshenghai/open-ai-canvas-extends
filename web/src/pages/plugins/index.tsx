@@ -22,6 +22,7 @@ import { fetchPlugins, setUserPluginEnabled, type BackendPlugin, type PluginStat
 import { useAppearanceStore } from "@/stores/use-appearance-store";
 import { usePluginStore } from "@/stores/use-plugin-store";
 import { useUserStore } from "@/stores/use-user-store";
+import { displayBrandText } from "@/lib/extend-brand";
 
 import { PluginDetailsModal } from "./plugin-documentation-modals";
 import "./plugins.css";
@@ -639,6 +640,7 @@ function toRegisteredPlugin(plugin: BackendPlugin): RegisteredPlugin {
     return {
         manifest: {
             ...plugin.manifest,
+            description: plugin.source === "uploaded" ? plugin.manifest.description : displayBrandText(plugin.manifest.description),
             permissions: Array.isArray(plugin.manifest?.permissions) ? plugin.manifest.permissions : [],
             contributes: plugin.manifest?.contributes || {},
         },

@@ -7,6 +7,7 @@ import { ProtocolUpstreamTag } from "@/components/protocol-upstream-tag";
 import type { AdminPluginState, PluginManagement } from "@/services/api/plugins";
 import { getPluginDocumentation, pluginPermissionLabel } from "@/pages/plugins/plugin-documentation";
 import { PluginMarkdown } from "@/pages/plugins/plugin-markdown";
+import { pluginAttribution } from "@/lib/extend-brand";
 
 import { AdminStatusBadge } from "../components/admin-ui";
 import { AdminDrawer } from "../ui/overlays";
@@ -80,8 +81,9 @@ function PluginDetail({ plugin, state, typeLabel }: { plugin: AdminPluginDetail;
     ];
     if (manifest.contributes?.providers?.length) managementFacts.push(["协议上游", <ProtocolUpstreamTag kind={manifest.upstreamKind} />]);
     if (management.activationScope === "user") managementFacts.push(["已启用用户", `${state?.enabledUserCount || 0} 位`]);
+    const attribution = pluginAttribution(manifest.author);
     const packageFacts: Array<[string, ReactNode]> = [
-        ["作者", manifest.author],
+        [attribution.label, attribution.value],
         ["发布时间", formatTime(manifest.publishedAt)],
         ["清单更新", formatTime(manifest.updatedAt)],
         ["安装包", hasPackage ? plugin.fileName : "随平台内置"],
@@ -130,7 +132,7 @@ function PluginDetail({ plugin, state, typeLabel }: { plugin: AdminPluginDetail;
                 {visiblePackageFacts.length > 0 && <AdminRecordFacts title="版本与安装" entries={visiblePackageFacts} />}
             </aside>
             <section className="admin-plugin-detail-doc min-w-0 [overflow-wrap:anywhere]" aria-label="说明文档">
-                <PluginMarkdown source={getPluginDocumentation(manifest)} />
+                <PluginMarkdown source={getPluginDocumentation(manifest, plugin.source)} />
             </section>
         </div>
     );

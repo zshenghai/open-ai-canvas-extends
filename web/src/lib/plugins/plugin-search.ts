@@ -1,4 +1,5 @@
 import type { PluginManifest } from "./plugin-types";
+import { displayPluginVendor } from "../extend-brand";
 
 export function pluginMatchesSearch(manifest: PluginManifest, query: string) {
     const queryPieces = query.toLowerCase().match(/[a-z0-9._/-]+|\p{Script=Han}+/gu) ?? [];
@@ -19,6 +20,7 @@ export function pluginMatchesSearch(manifest: PluginManifest, query: string) {
         manifest.name,
         manifest.description,
         manifest.author,
+        displayPluginVendor(manifest.author),
         ...providers.flatMap((provider) => [provider.id, provider.label, ...(provider.capabilities || []), provider.create?.path, provider.poll?.path, provider.cancel?.path]),
     ]
         .filter((value): value is string => typeof value === "string")

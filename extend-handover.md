@@ -50,4 +50,7 @@ git status -sb
   - `backend/internal/app/extend_brand.go` 读取完整匹配的旧默认值时转换站名、助手名、SEO 和页脚，保留年份和自定义文案。读取外观不写库，无需数据库迁移。旧默认邮件发件人跟随站名。`skills_builtin.go` 保存升级后的技能包前重新读取已同步的记录，防止旧名称覆盖新名称。沿用启动同步与版本历史，保留管理员自定义信息。回退时撤回本次代码并重新构建，已保存的自定义设置可在后台调整。
   - 隔离环境运行 `bun test` 相关 13 个文件共 60 项，`bun run typecheck` 与 `bun run build` 均通过。使用本地构建产物和模拟访客接口，在 Chrome 核对登录页与欢迎页的标题、正文，以及登录页英文标识、协议和页脚。线上展示、画布与邮件见[手工验收](docs/content/docs/progress/pending-test.mdx)。
   - `go test -count=1 ./internal/skills` 通过 71 项，与 `internal/app`、`internal/auth`、`internal/handler` 和技能专项测试合计通过 134 项（去重）。Windows 下 `TestAppearanceUpdateAnnouncementMediaRangeAndDisabledAccess` 返回 HTTP 500，在修改前也能复现，已从重跑中排除。
+- **2026-12-23 调用协议与插件品牌**　协议目录使用插件清单的作者作为厂商，旧版插件会把旧品牌带回选择框。`web/src/lib/extend-brand.ts` 与 `services/api/plugin-catalog.ts` 统一后台和个人渠道的厂商、搜索与选中来源。同步调整插件中心、后台插件管理、请求协议只读说明、服务商向导及 `scripts/provider-catalog/` 中的平台文案。渠道请求头编辑器的 User-Agent 预填值与后端 `CanvasViewport/1.0` 对齐。
+  - 保留原始清单、安装包、外部服务名、协议标识与用户配置。无需迁移或重装插件。回退时撤回上述前端和目录修改并重新构建，已保存的自定义请求头继续生效。
+  - 隔离环境核对 134 份清单，121 份转换品牌，13 份保留原厂商，文档中的清单原文均一致。10 个测试文件共 79 项通过，另用真实选择组件和模拟目录验证搜索、切换与清空搜索。前端生产构建含类型检查通过。线上登录后展示见[手工验收](docs/content/docs/progress/pending-test.mdx)。
 - **下次升级**：追加日期、旧基线、官方标签和解引用后的提交号、冲突取舍、保留或退场的接入点、验证结果和遗留风险。合入后用 `git log --first-parent --merges --oneline origin/midcloud` 查合并提交。保留首次核对记录。

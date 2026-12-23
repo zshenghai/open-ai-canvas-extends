@@ -1,4 +1,5 @@
 import { http } from "@/services/api/request";
+import { displayPluginVendor } from "@/lib/extend-brand";
 import { isTextWire, type ModelProtocolDefinition, type ProtocolCapability } from "@/lib/model-protocols";
 
 type PluginProviderCatalogItem = {
@@ -59,10 +60,11 @@ export function loadUserProtocolCatalog() {
 }
 
 function toProviderDefinition(item: PluginProviderCatalogItem): ModelProtocolDefinition {
+    const vendor = displayPluginVendor(item.vendor);
     return {
         value: item.id,
         label: item.name,
-        vendor: item.vendor,
+        vendor,
         upstreamKind: item.upstreamKind,
         version: item.version,
         releases: item.releases,
@@ -70,7 +72,7 @@ function toProviderDefinition(item: PluginProviderCatalogItem): ModelProtocolDef
         create: item.create || "",
         poll: item.poll,
         contentType: item.contentType || "application/json",
-        media: `${item.vendor} · ${item.version}`,
+        media: [vendor, item.version].filter(Boolean).join(" · "),
         enabled: item.enabled && !item.unavailableReason,
         baseUrl: item.baseUrl,
         parameters: item.parameters || [],

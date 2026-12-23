@@ -225,7 +225,7 @@ export function PluginDetailsModal({ plugin, restoreFocus, onClose }: PluginDeta
             onCancel={onClose}
             styles={{ body: { maxHeight: "min(78vh, 820px)", overflowY: "auto", overscrollBehavior: "contain" } }}
         >
-            {plugin ? <PluginMarkdown className="plugin-details-document" source={getPluginDocumentation(plugin.manifest)} /> : null}
+            {plugin ? <PluginMarkdown className="plugin-details-document" source={getPluginDocumentation(plugin.manifest, plugin.source)} /> : null}
         </Modal>
     );
 }

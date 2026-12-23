@@ -22,6 +22,7 @@ import { AdminDataTable, AdminStatusBadge, AdminTableEmpty } from "../components
 import { Select } from "@/components/ui/base/select";
 import { AdminFieldTag, AdminRecordCell } from "../ui/record";
 import { AdminPluginDetailDrawer, type AdminPluginDetail } from "./plugin-detail-drawer";
+import { displayBrandText, displayPluginVendor } from "@/lib/extend-brand";
 
 type AdminPluginItem = AdminPluginDetail;
 
@@ -70,7 +71,7 @@ export default function AdminPluginsPage() {
             if (availability === "available" && !available) return false;
             if (availability === "unavailable" && available) return false;
             if (!keyword) return true;
-            return [item.manifest.name, item.manifest.id, item.manifest.description, item.manifest.author].filter(Boolean).join(" ").toLocaleLowerCase().includes(keyword);
+            return [item.manifest.name, item.manifest.id, item.manifest.description, item.manifest.author, displayPluginVendor(item.manifest.author)].filter(Boolean).join(" ").toLocaleLowerCase().includes(keyword);
         });
     }, [availability, items, kind, search, states]);
 
@@ -375,7 +376,10 @@ function mergePlugins(remote: BackendPlugin[]): AdminPluginItem[] {
             },
         });
     }
-    for (const plugin of remote) byId.set(plugin.manifest.id, plugin);
+    for (const plugin of remote) {
+        const { manifest } = plugin;
+        byId.set(manifest.id, plugin.source === "uploaded" ? plugin : { ...plugin, manifest: { ...manifest, description: displayBrandText(manifest.description) } });
+    }
     return [...byId.values()].sort((left, right) => managementOrder(left.management) - managementOrder(right.management) || left.manifest.name.localeCompare(right.manifest.name, "zh-CN"));
 }
 

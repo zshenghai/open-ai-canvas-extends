@@ -3,6 +3,7 @@ import { ArrowLeft, Check, ExternalLink, Gift, RefreshCw, Search, SlidersHorizon
 import { useEffect, useMemo, useState } from "react";
 
 import { AdminModal } from "@/pages/admin/ui/overlays";
+import { displayBrandText } from "@/lib/extend-brand";
 import {
     getProviderCatalog,
     installProviderCatalog,
@@ -337,7 +338,7 @@ export function ProviderCatalogWizard({ open, onClose, onCustom, onInstalled }: 
                             {guide.steps.map((stepText, index) => (
                                 <li key={index}>
                                     <span>{index + 1}</span>
-                                    {stepText}
+                                    {displayBrandText(stepText)}
                                 </li>
                             ))}
                         </ol>

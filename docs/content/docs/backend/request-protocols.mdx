@@ -9,6 +9,8 @@ description: 基于声明式 .yingce-plugin 发行模型在后台配置、校验
 
 ## 统一插件发行边界
 
+在「渠道与模型」和个人自定义渠道中，可按「中云」搜索调用协议。列表和选中后的来源会同时显示厂商与平台，例如「Agnes AI / 中云」。如需核对原始作者，请查看插件文档中的清单或下载原始安装包。
+
 请求协议管理复用中云现有的声明式 `.yingce-plugin` 插件运行时，不新增第二套执行引擎、平行安装系统或数据库表：
 
 - 新建或更新协议时，服务端将声明式 `manifest.json` 打包为标准 `.yingce-plugin`（`runtime.backend = "declarative"`），通过原生的 `pluginRuntime` 安装与 `requestReleases` 归档流程写入 `plugin_registry.json`；未显式声明 `permissions` 时默认补齐 `["generation.run", "media.read"]`，与官方协议插件包保持一致。
