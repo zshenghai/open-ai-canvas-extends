@@ -28,12 +28,12 @@ import { inferVideoOperation, modelGroupReferenceLimits, resolveCompatibleModel,
 import type { BackendGenerationResult } from "@/services/api/generation-task";
 import type { Skill } from "@/services/api/skills";
 import type { GenerationTask } from "@/services/api/task-center";
-import { loadCreationConversations, pendingCreationTaskIds, removeCreationConversationSnapshot, updateCreationConversationSnapshot } from "@/services/creation-conversation-store";
+import { pendingCreationTaskIds, removeCreationConversationSnapshot, updateCreationConversationSnapshot } from "@/services/creation-conversation-store";
 import { readCreationConversationSnapshot, writeCreationConversationSnapshot } from "@/services/creation-conversation-snapshot";
-import { localForageStorageForScope } from "@/lib/localforage-storage";
-import { creationHistoryAPI } from "@/services/api/creation-history";
-import { CreationHistorySync, CREATION_HISTORY_SYNC_KEY, type HistorySyncStatus } from "@/services/creation-history-sync";
-import { creationHistoryMedia, restoreHistoryMedia } from "@/services/creation-history-media";
+import type { CreationHistorySync, HistorySyncStatus } from "@/services/creation-history-sync";
+import { restoreHistoryMedia } from "@/services/creation-history-media";
+import { createHistorySession } from "@/services/extend-creation-history-session";
+import { useConfirmDeleteCreationConversation } from "@/hooks/extend-use-confirm-delete-creation-conversation";
 import { resolveModelChannel, resolveModelRequestConfig, selectableModelsByCapability, useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
 import { useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
 import { useAssetStore } from "@/stores/use-asset-store";
@@ -77,6 +77,7 @@ import { defaultCreationMode, modeLabels, type CreationConversation, type Creati
 import {
     attachCreationTaskContexts,
     completedCreationGenerationTask,
+    conversationAfterDelete,
     conversationTimestamp,
     creationMessageNeedsResultSync,
     creationShotRail,
@@ -440,7 +441,6 @@ export default function CreatePage() {
         const scope = getActiveUserScope();
         const controller = new AbortController();
         const active = () => !controller.signal.aborted && getActiveUserScope() === scope && (useUserStore.getState().user?.id || null) === userId;
-        const storage = localForageStorageForScope(scope);
         setConversationStorageReady(false);
         setConversationStorageError("");
         setHydrated(false);
@@ -454,14 +454,7 @@ export default function CreatePage() {
             setActiveId((current) => (next.some((item) => item.id === current) ? current : next[0].id));
             setConversationScope(scope);
         };
-        const session = new CreationHistorySync({
-            read: async () => await storage.getItem(CREATION_HISTORY_SYNC_KEY),
-            readLegacy: () => loadCreationConversations<CreationConversation>(scope),
-            write: async (value) => {
-                await storage.setItem(CREATION_HISTORY_SYNC_KEY, value);
-            },
-            api: creationHistoryAPI(scope, controller.signal),
-            prepare: creationHistoryMedia(scope, controller.signal, active),
+        const session = createHistorySession(scope, controller.signal, {
             cloud: Boolean(userId),
             active,
             onChange: display,
@@ -1475,6 +1468,7 @@ export default function CreatePage() {
             if (conversation) selectConversation(conversation);
         },
         onNew: startNewConversation,
+        onDelete: deleteConversation,
     });
     const startNewConversationFromHistory = () => selectConversationRoute(startNewConversation());
     const selectConversationFromHistory = (conversation: CreationConversation) => {
@@ -1483,47 +1477,30 @@ export default function CreatePage() {
         selectConversationRoute(conversation.id);
     };
 
-    const confirmDeleteConversation = (conversation: CreationConversation) => {
+    const confirmDeleteConversation = useConfirmDeleteCreationConversation(activeConversationScope);
+    async function deleteConversation(id: string) {
         const session = historySessionRef.current;
-        const scope = getActiveUserScope();
-        const title = conversation.title.trim() || t("create.conversation.untitled");
-        const label = title.length > 32 ? `${title.slice(0, 32)}...` : title;
-        modal.confirm({
-            className: "workspace-modal workspace-modal-compact",
-            title: t("create.page.deleteTitle"),
-            content: t("create.page.deleteContent", { title: label }),
-            okText: t("create.history.delete"),
-            okButtonProps: { danger: true },
-            cancelText: t("create.page.deleteKeep"),
-            onOk: async () => {
-                try {
-                    if (!session || session !== historySessionRef.current || scope !== getActiveUserScope()) throw new Error("账号已切换");
-                    const remaining = removeCreationConversationSnapshot(conversationsRef.current, conversation.id);
-                    const sortedRemaining = [...remaining].sort((left, right) => conversationTimestamp(right.updatedAt) - conversationTimestamp(left.updatedAt));
-                    const fallback = sortedRemaining.find((item) => item.messages.length > 0) || sortedRemaining[0] || newConversation();
-                    const next = remaining.length ? remaining : [fallback];
-                    await session.remove(conversation.id, next);
-                    if (session !== historySessionRef.current || scope !== getActiveUserScope()) return;
-                    void session.sync();
-                    conversationsRef.current = next;
-                    setConversations(next);
-                    if (activeIdRef.current === conversation.id) {
-                        followLatestMessageRef.current = true;
-                        activeIdRef.current = fallback.id;
-                        setActiveId(fallback.id);
-                        selectConversationRoute(fallback.id);
-                        setPrompt("");
-                        setAttachments([]);
-                        setDraftReferences([]);
-                    }
-                    toast.success(t("create.page.deleted"));
-                } catch (error) {
-                    toast.error(error instanceof Error ? error.message : t("create.page.deleteFailed"));
-                    throw error;
-                }
-            },
-        });
-    };
+        if (!session || !conversationStorageReady || busy || openingCanvas || conversationScope !== getActiveUserScope()) throw new Error(t("nav.sidebar.switchUnavailable"));
+        const remaining = removeCreationConversationSnapshot(conversationsRef.current, id);
+        const requested = remaining.length ? remaining : [newConversation()];
+        const persisted = await session.remove(id, requested);
+        if (session !== historySessionRef.current || conversationScope !== getActiveUserScope()) return;
+        const next = persisted.map((item) => ({ ...item, messages: item.messages.map(restoreHistoryMedia) }));
+        const fallback = conversationAfterDelete(next, activeIdRef.current, id);
+        if (!next.length && fallback) next.push(fallback);
+        conversationsRef.current = next;
+        setConversations(next);
+        if (fallback) {
+            followLatestMessageRef.current = true;
+            activeIdRef.current = fallback.id;
+            setActiveId(fallback.id);
+            selectConversationRoute(fallback.id);
+            setPrompt("");
+            setAttachments([]);
+            setDraftReferences([]);
+        }
+        void session.sync();
+    }
 
     const renameConversationTitle = (conversation: CreationConversation, title: string) => {
         const nextTitle = title.trim().slice(0, 120);

@@ -14,6 +14,12 @@ export function newConversation(): CreationConversation {
     return { id: createClientId(), title: translate("create.conversation.untitled"), updatedAt: new Date().toISOString(), messages: [] };
 }
 
+export function conversationAfterDelete(remaining: CreationConversation[], activeId: string, deletedId: string) {
+    if (activeId !== deletedId && remaining.some((item) => item.id === activeId)) return;
+    const sorted = [...remaining].sort((left, right) => conversationTimestamp(right.updatedAt) - conversationTimestamp(left.updatedAt));
+    return sorted.find((item) => item.messages.length > 0) || sorted[0] || newConversation();
+}
+
 export function newMessage(role: CreationMessage["role"], content: string, extra: Partial<CreationMessage> = {}): CreationMessage {
     return { id: createClientId(), role, content, createdAt: new Date().toISOString(), ...extra };
 }

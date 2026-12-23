@@ -18,7 +18,49 @@ for (const [key, value] of Object.entries({
     Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
 mock.module("@/stores/use-user-store", () => ({ useUserStore: (selector: (state: { hydrated: boolean }) => unknown) => selector({ hydrated: true }) }));
 let load: () => Promise<CreationConversation[] | null> = async () => [];
-mock.module("@/services/creation-conversation-store", () => ({ loadCreationConversations: () => load() }));
+let disk: string | null = null;
+let failWrite = false;
+let offline = false;
+let dialog: { title: string; content: string; cancelText: string; okButtonProps: { danger: boolean }; onOk: () => Promise<void> } | undefined;
+const notices: string[] = [];
+const requests: unknown[] = [];
+const pageDeletes: string[] = [];
+mock.module("antd", () => ({
+    App: {
+        useApp: () => ({
+            modal: {
+                confirm: (options: typeof dialog) => {
+                    dialog = options;
+                },
+            },
+            message: { success: (text: string) => notices.push(text), error: (text: string) => notices.push(text), warning: (text: string) => notices.push(text) },
+        }),
+    },
+}));
+mock.module("@/lib/localforage-storage", () => ({
+    localForageStorageForScope: () => ({
+        getItem: async (key: string) => (key === "creation-history-sync-v1" ? disk : JSON.stringify(await load())),
+        setItem: async (_key: string, value: string) => {
+            if (failWrite) throw new Error("disk full");
+            disk = value;
+        },
+    }),
+}));
+mock.module("@/services/creation-history-media", () => ({
+    creationHistoryMedia: () => async () => {
+        throw new Error("不应上传媒体");
+    },
+}));
+mock.module("@/services/api/request", () => ({
+    http: {
+        post: async (path: string, body: unknown, config: { headers: Record<string, string> }) => {
+            requests.push([path, body, config.headers["X-Canvas-Expected-User"]]);
+            if (offline) throw new Error("offline");
+            return { id: path.split("/")[2], revision: 1, deleted: true, messages: [], conflicts: [] };
+        },
+    },
+}));
+await import("@/i18n");
 const { act, useState } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { MemoryRouter, useLocation, useNavigate } = await import("react-router");
@@ -56,6 +98,9 @@ function Page({ ready, busy }: { ready: boolean; busy: boolean }) {
             setActiveId("new-id");
             return "new-id";
         },
+        onDelete: async (id) => {
+            pageDeletes.push(id);
+        },
     });
     return (
         <>
@@ -79,6 +124,7 @@ async function renderPage(initial: string, ready = true, busy = false) {
         root.render(
             <MemoryRouter initialEntries={[initial]}>
                 <Page ready={ready} busy={busy} />
+                <History userId="user-a" />
             </MemoryRouter>,
         ),
     );
@@ -86,7 +132,7 @@ async function renderPage(initial: string, ready = true, busy = false) {
 async function renderHistory(userId = "user-a") {
     await act(async () =>
         root.render(
-            <MemoryRouter>
+            <MemoryRouter initialEntries={["/assets"]}>
                 <History userId={userId} />
             </MemoryRouter>,
         ),
@@ -113,6 +159,10 @@ beforeEach(() => {
     clearCreationConversationSnapshot();
     newCount = 0;
     selected = [];
+    disk = null;
+    dialog = undefined;
+    notices.length = requests.length = pageDeletes.length = 0;
+    offline = failWrite = false;
     load = async () => [text, video];
     host = document.createElement("div");
     document.body.append(host);
@@ -124,6 +174,65 @@ afterEach(async () => {
     clearCreationConversationSnapshot();
 });
 afterAll(() => dom.happyDOM.abort());
+
+test("在其他页面取消删除不写入，确认后仅删除选中的对话并同步到当前账号", async () => {
+    await renderHistory();
+    history.confirmDelete(history.items[0]);
+    expect(dialog?.title).toBe("删除历史对话？");
+    expect(dialog?.content).toContain("视频对话");
+    expect(dialog?.okButtonProps.danger).toBe(true);
+    expect(dialog?.cancelText).toBe("保留");
+    dialog = undefined;
+    expect(disk).toBeNull();
+    expect(requests).toHaveLength(0);
+    expect(history.items).toHaveLength(2);
+    history.confirmDelete(history.items[1]);
+    await act(async () => dialog!.onOk());
+    expect(requests).toEqual([["/creation-conversations/text/sync", { delete: true }, "user-a"]]);
+    expect(history.items.map((item) => item.id)).toEqual(["video"]);
+    expect(JSON.parse(disk!).deleted).toEqual([]);
+    expect(JSON.parse(disk!).conversations).toEqual([video]);
+    expect(notices).toEqual(["历史对话已删除，素材仍保留"]);
+});
+
+test("在其他页面本地保存失败不发请求，重试时离线保留删除队列", async () => {
+    disk = JSON.stringify({ version: 1, conversations: [video], bases: {}, deleted: [], conflicts: [], removedMessages: {} });
+    await renderHistory();
+    history.confirmDelete(history.items[0]);
+    failWrite = true;
+    await expect(dialog!.onOk()).rejects.toThrow("disk full");
+    expect(history.items[0].id).toBe("video");
+    expect(requests).toHaveLength(0);
+    failWrite = false;
+    offline = true;
+    await act(async () => dialog!.onOk());
+    expect(history.items).toHaveLength(0);
+    expect(JSON.parse(disk!).deleted).toEqual(["video"]);
+    expect(notices).toEqual(["disk full", "历史待同步"]);
+});
+
+test("确认前切换账号不会执行旧账号删除", async () => {
+    await renderHistory();
+    history.confirmDelete(history.items[0]);
+    setActiveUserScope("user-b");
+    await act(async () => dialog!.onOk());
+    expect(disk).toBeNull();
+    expect(requests).toHaveLength(0);
+    expect(notices).toHaveLength(0);
+});
+
+test("首页删除走现有创作会话，确认期间进入忙碌状态会拦截", async () => {
+    await renderPage("/?conversation=text");
+    history.confirmDelete(history.items[0]);
+    await act(async () => dialog!.onOk());
+    expect(pageDeletes).toEqual(["video"]);
+    expect(disk).toBeNull();
+    expect(requests).toHaveLength(0);
+    history.confirmDelete(history.items[1]);
+    await renderPage("/?conversation=text", true, true);
+    await expect(dialog!.onOk()).rejects.toThrow();
+    expect(pageDeletes).toEqual(["video"]);
+});
 
 test("真实历史 hook 读取创作记录，过滤空对话，按时间与最近模式展示", async () => {
     await renderHistory();

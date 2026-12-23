@@ -1,5 +1,5 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { ChevronDown, ChevronUp, FileText, Image as ImageIcon, LoaderCircle, PanelsTopLeft, Plus, Video } from "lucide-react";
+import { ChevronDown, ChevronUp, FileText, Image as ImageIcon, LoaderCircle, PanelsTopLeft, Plus, Trash2, Video } from "lucide-react";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
@@ -103,14 +103,15 @@ function ConversationHistory({ userId, onNavigate }: { userId: string; onNavigat
                     const current = item.id === history.activeId;
                     const disabled = !current && !history.canSelect;
                     const Icon = conversationIcons[item.mode];
+                    const title = item.title || t("nav.sidebar.newConversation");
                     return (
-                        <li key={item.id}>
+                        <li key={item.id} className="workspace-history-row">
                             <Link
                                 to={`/?conversation=${encodeURIComponent(item.id)}`}
                                 className={cn("workspace-history-item", current && "is-active")}
                                 aria-current={current ? "page" : undefined}
                                 aria-disabled={disabled || undefined}
-                                title={disabled ? t("nav.sidebar.switchUnavailable") : item.title || t("nav.sidebar.newConversation")}
+                                title={disabled ? t("nav.sidebar.switchUnavailable") : title}
                                 onClick={(event) => {
                                     if (disabled) event.preventDefault();
                                     else onNavigate();
@@ -119,8 +120,18 @@ function ConversationHistory({ userId, onNavigate }: { userId: string; onNavigat
                                 <span className="workspace-history-thumb" role="img" aria-label={t(`create.mode.${item.mode}`)}>
                                     <Icon aria-hidden />
                                 </span>
-                                <span className="workspace-history-title">{item.title || t("nav.sidebar.newConversation")}</span>
+                                <span className="workspace-history-title">{title}</span>
                             </Link>
+                            <button
+                                type="button"
+                                className="product-icon-button workspace-history-delete"
+                                aria-label={`${t("create.history.delete")} ${title}`}
+                                title={t(history.canSelect ? "create.history.delete" : "nav.sidebar.switchUnavailable")}
+                                disabled={!history.canSelect || history.loading}
+                                onClick={() => history.confirmDelete(item)}
+                            >
+                                <Trash2 aria-hidden />
+                            </button>
                         </li>
                     );
                 })}

@@ -62,4 +62,7 @@ git status -sb
   - 两条协议默认请求尾帧并保留显式关闭。宿主保存 `lastFrame`，以独立图片登记到素材库。普通任务进入媒体恢复后可复用已经保存的视频。人工查询成功时也登记尾帧。前后端需一同更新，无需数据库迁移。已发布的逻辑模型若缺少自动时长选项，需更新能力并重新发布。
   - 隔离工作区通过应用层专项、协议包和工作台包全量、计费仓储专项测试，覆盖实际插件包请求和轮询、尾帧恢复与人工查询登记、按秒与 Token 结算、渠道价与统一价。7 个前端专项文件共 82 项测试通过，`bun run typecheck` 通过。
   - 扩大验证时，Agnes 应用测试仍预期插件版本 `2.0.1`，工作区清单为 `2.0.2`。仓储全量另有用例在 Windows 清理临时 SQLite 文件时因文件占用失败。保留这些用例及对应实现。真实 MidCloud 生成、尾帧下载和结算仍按[待测试清单](docs/content/docs/progress/pending-test.mdx)验收。
+- **2026-12-23 左侧创作对话删除**　左侧「对话」列表新增独立垃圾桶按钮，复用历史抽屉确认文案和删除同步。首页通过共享导航状态调用当前历史会话，其他页面临时加载同一账号的历史缓存，只提交目标对话的删除标记。确认前后校验账号、生成忙碌状态和会话身份，删除当前对话自动切换到最近有消息的记录，删除最后一条保留新的空白对话。素材、任务和画布不会级联删除。
+  - `workspace-sidebar-history` 组件和样式、`use-creation-sidebar-history`、创作页及其路由通过 `creation-conversation-snapshot` 共享删除操作。`extend-use-confirm-delete-creation-conversation.ts` 负责确认，`extend-creation-history-session.ts` 复用历史缓存和接口。`creation-history-sync.ts` 等待本地保存成功后再提交删除，校验云端返回的对话 ID 和删除状态。无需数据库迁移。回退时撤回本次前端改动并重新构建，已删除的记录不会恢复。
+  - 隔离工作区 `bun run typecheck`、`bun run lint`、`bun run build` 以及 6 个专项文件共 67 项测试通过。覆盖取消、切换账号、本地写入失败、并发保存、离线待同步、错误回执和删除后的对话选择。真实浏览器弹窗、触屏布局和云端跨设备同步仍按[待测试清单](docs/content/docs/progress/pending-test.mdx)验收。
 - **下次升级**　追加日期、旧基线、官方标签和解引用后的提交号、冲突取舍、保留或退场的接入点、验证结果和遗留风险。合入后用 `git log --first-parent --merges --oneline origin/midcloud` 查合并提交。保留首次核对记录。

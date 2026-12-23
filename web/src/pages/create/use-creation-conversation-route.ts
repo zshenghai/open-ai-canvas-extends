@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useLocation, useSearchParams } from "react-router";
 
 import { clearCreationConversationNavigation, publishCreationConversationNavigation } from "@/services/creation-conversation-snapshot";
@@ -12,6 +12,7 @@ export function useCreationConversationRoute({
     ids,
     onSelect,
     onNew,
+    onDelete,
 }: {
     scope: string;
     ready: boolean;
@@ -20,13 +21,15 @@ export function useCreationConversationRoute({
     ids: readonly string[];
     onSelect: (id: string) => void;
     onNew: () => string;
+    onDelete: (id: string) => Promise<void>;
 }) {
     const [params, setParams] = useSearchParams();
     const { key } = useLocation();
     const requested = params.get("conversation");
     const handled = useRef("");
-    const latest = useRef({ ids, onSelect, onNew });
-    latest.current = { ids, onSelect, onNew };
+    const latest = useRef({ ids, onSelect, onNew, onDelete });
+    latest.current = { ids, onSelect, onNew, onDelete };
+    const deleteConversation = useCallback((id: string) => latest.current.onDelete(id), []);
     const selectRoute = (id: string) => {
         setParams(
             (current) => {
@@ -40,8 +43,8 @@ export function useCreationConversationRoute({
     };
 
     useEffect(() => {
-        publishCreationConversationNavigation(scope, ready ? activeId : "", ready && canSelect);
-    }, [scope, ready, activeId, canSelect]);
+        publishCreationConversationNavigation(scope, ready ? activeId : "", ready && canSelect, deleteConversation);
+    }, [scope, ready, activeId, canSelect, deleteConversation]);
     useEffect(() => () => clearCreationConversationNavigation(scope), [scope]);
 
     useEffect(() => {

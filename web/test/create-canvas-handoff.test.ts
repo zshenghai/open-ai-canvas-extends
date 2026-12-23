@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { createGenerationTaskSubscriptionService, type GenerationTask } from "../src/services/api/task-center";
+import { conversationAfterDelete } from "../src/pages/create/creation-conversations";
 import { removeCreationConversationSnapshot, updateCreationConversationSnapshot } from "../src/services/creation-conversation-store";
 import { moduleGroupSource } from "./helpers/module-group-source";
 
@@ -45,6 +46,20 @@ test("Create history deletion removes only the selected conversation snapshot", 
 
     expect(removeCreationConversationSnapshot(conversations, "conversation-0001")).toEqual([conversations[1]]);
     expect(assets).toEqual([{ id: "asset-0001", storageKey: "resource:asset-0001" }]);
+});
+
+test("删除其他对话不切换，删除当前对话优先选择最近有消息的记录，删空后新建", () => {
+    const draft = { id: "draft", title: "草稿", messages: [], updatedAt: "2026-12-23T00:00:00Z" };
+    const latest = { ...draft, id: "latest", updatedAt: "2026-12-22T00:00:00Z", messages: [{ id: "m1", role: "user" as const, content: "文字", createdAt: draft.updatedAt }] };
+    const older = { ...latest, id: "older", updatedAt: "2026-12-21T00:00:00Z" };
+    const remaining = [older, draft, latest];
+    expect(conversationAfterDelete(remaining, "older", "removed")).toBeUndefined();
+    expect(conversationAfterDelete(remaining, "removed", "removed")).toBe(latest);
+    expect(conversationAfterDelete([draft], "removed", "removed")).toBe(draft);
+    const blank = conversationAfterDelete([], "removed", "removed");
+    expect(blank?.id).toBeTruthy();
+    expect(blank?.id).not.toBe("removed");
+    expect(blank?.messages).toEqual([]);
 });
 
 test("Create refresh subscriptions share one durable scheduler observation without page polling", async () => {

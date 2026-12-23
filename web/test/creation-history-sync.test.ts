@@ -398,6 +398,92 @@ describe("创作历史离线队列与修订合并", () => {
         expect(a.value()[0].title).toBe(b.value()[0].title);
     });
 
+    test("删除写入失败后其他保存和同步不会误删对话", async () => {
+        const remote = server();
+        let fail = false;
+        const a = device(remote, [conversation("keep"), conversation("target")], {
+            write: async () => {
+                if (fail) throw new Error("disk full");
+            },
+        });
+        await a.load();
+        await a.sync.sync();
+        const before = a.disk();
+        fail = true;
+        await expect(a.sync.remove("target", [conversation("keep")])).rejects.toThrow("disk full");
+        expect(a.disk()).toBe(before);
+        fail = false;
+        await a.save([conversation("keep", [message("edit")])]);
+        await a.sync.sync();
+        expect(remote.rows.get("target")?.deleted).toBe(false);
+        expect(JSON.parse(a.disk()).deleted).toEqual([]);
+        expect(JSON.parse(a.disk()).conversations.some((item: CreationConversation) => item.id === "target")).toBe(true);
+    });
+
+    test("删除写入期间其他对话的新消息与草稿一同保留", async () => {
+        const remote = server();
+        let start!: () => void;
+        let release!: () => void;
+        const started = new Promise<void>((resolve) => {
+            start = resolve;
+        });
+        const blocked = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        const a = device(remote, [conversation("keep"), conversation("target")], {
+            write: async (value) => {
+                if (JSON.parse(value).deleted.length) {
+                    start();
+                    await blocked;
+                }
+            },
+        });
+        await a.load();
+        const removing = a.sync.remove("target", [conversation("keep")]);
+        await started;
+        const saving = a.save([conversation("keep", [message("m1"), message("new")]), conversation("draft", [])]);
+        release();
+        const kept = await removing;
+        await saving;
+        expect(kept.map((item) => item.id)).toEqual(["keep", "draft"]);
+        expect(JSON.parse(a.disk()).conversations.map((item: CreationConversation) => item.id)).toEqual(["keep", "draft"]);
+        expect(JSON.parse(a.disk()).conversations[0].messages.map((item: CreationMessage) => item.id)).toEqual(["m1", "new"]);
+    });
+
+    test("侧栏单次同步仅提交指定删除，其余待办在重新进入创作页时继续", async () => {
+        const remote = server();
+        const a = device(remote, [conversation("older"), conversation("selected"), conversation("keep")]);
+        await a.load();
+        await a.remove("older");
+        await a.remove("selected");
+        await a.sync.syncDeletion("keep");
+        await a.sync.syncDeletion("selected");
+        await a.sync.syncDeletion("selected");
+        expect(remote.calls()).toBe(1);
+        expect(remote.rows.get("selected")?.deleted).toBe(true);
+        expect(JSON.parse(a.disk()).deleted).toEqual(["older"]);
+        const reloaded = device(remote, [], { initial: a.disk() });
+        await reloaded.load();
+        await reloaded.sync.sync();
+        expect(remote.rows.get("older")?.deleted).toBe(true);
+        expect(remote.rows.get("keep")?.deleted).toBe(false);
+        expect(JSON.parse(reloaded.disk()).deleted).toEqual([]);
+    });
+
+    test("服务端未确认目标删除时保留待同步标记和其他历史", async () => {
+        const remote = server();
+        const a = device(remote, [conversation("target"), conversation("keep")]);
+        await a.load();
+        await a.sync.sync();
+        await a.remove("target");
+        for (const result of [remote.rows.get("target")!, { ...remote.rows.get("keep")!, deleted: true }]) {
+            a.api.sync = async () => result;
+            await expect(a.sync.syncDeletion("target")).rejects.toThrow("删除");
+            expect(JSON.parse(a.disk()).deleted).toEqual(["target"]);
+            expect(JSON.parse(a.disk()).conversations.map((item: CreationConversation) => item.id)).toEqual(["keep"]);
+        }
+    });
+
     test("离线删除保留待同步标记，旧设备随后补传不能复活", async () => {
         const remote = server();
         const a = device(remote, [conversation("c1")]);

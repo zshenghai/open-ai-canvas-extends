@@ -20,8 +20,9 @@ for (const [key, value] of Object.entries({
 
 let canSelect = true;
 let activeId = "conversation-1";
+let deleted: string[] = [];
 const conversations = Array.from({ length: 12 }, (_, index) => ({ id: `conversation-${index + 1}`, title: `创作 ${index + 1}`, mode: (["video", "image", "text"] as const)[index % 3], updatedAt: "2026-11-10T00:00:00Z" }));
-mock.module("@/hooks/use-creation-sidebar-history", () => ({ useCreationSidebarHistory: () => ({ items: conversations, loading: false, error: "", refetch: () => {}, activeId, canSelect }) }));
+mock.module("@/hooks/use-creation-sidebar-history", () => ({ useCreationSidebarHistory: () => ({ items: conversations, loading: false, error: "", refetch: () => {}, activeId, canSelect, confirmDelete: ({ id }: { id: string }) => deleted.push(id) }) }));
 mock.module("@/stores/use-user-store", () => ({ useUserStore: (selector: (state: { hydrated: boolean }) => unknown) => selector({ hydrated: true }) }));
 mock.module("@/lib/workspace-route-modules", () => ({ loadCanvasProjectPage: async () => ({}) }));
 mock.module("@/stores/use-config-store", () => ({ resolveBackendApiUrl: (url: string) => url }));
@@ -123,6 +124,7 @@ beforeEach(() => {
     overlapping = false;
     canSelect = true;
     activeId = "conversation-1";
+    deleted = [];
     navigated = 0;
     client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
     host = document.createElement("div");
@@ -165,6 +167,20 @@ test("每次追加五条，末页停止，收起后重新展开复用缓存", as
     expect(calls.map((call) => call.page)).toEqual([1, 2, 3]);
 });
 
+test("左侧删除按钮调用历史删除动作且不会触发对话导航", async () => {
+    await render();
+    await eventually(() => expect(rows("画布")).toHaveLength(5));
+    const row = rows("对话")[1];
+    const deleteButton = row.querySelector<HTMLButtonElement>(".workspace-history-delete");
+    expect(deleteButton).not.toBeNull();
+    expect(deleteButton?.getAttribute("aria-label")).toBe("删除对话 创作 2");
+    expect(deleteButton?.closest("a")).toBeNull();
+    await act(async () => deleteButton!.click());
+    expect(deleted).toEqual(["conversation-2"]);
+    expect(navigated).toBe(0);
+    expect(host.querySelector("output")?.textContent).toBe("/");
+});
+
 test("下一页失败保留已加载记录，重试同一页且不重复条目", async () => {
     await render();
     await eventually(() => expect(rows("画布")).toHaveLength(5));
@@ -197,6 +213,10 @@ test("创作中阻止切换和新建，账号切换将两组重置为五条", as
     await render();
     await eventually(() => expect(rows("画布")).toHaveLength(5));
     const second = section("对话").querySelectorAll<HTMLAnchorElement>("li a")[1];
+    const remove = rows("对话")[0].querySelector<HTMLButtonElement>(".workspace-history-delete")!;
+    expect(remove.disabled).toBe(true);
+    await act(async () => remove.click());
+    expect(deleted).toEqual([]);
     expect(second.getAttribute("aria-disabled")).toBe("true");
     await act(async () => second.click());
     await act(async () => section("对话").querySelector<HTMLAnchorElement>('a[aria-label="新建对话"]')!.click());

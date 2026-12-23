@@ -141,8 +141,35 @@ export class CreationHistorySync {
     remove(id: string, remaining: CreationConversation[]) {
         this.assertActive();
         if (!id) throw new Error("缺少要删除的创作对话 ID");
-        if (!this.cache.deleted.includes(id)) this.cache.deleted.push(id);
-        return this.save(remaining);
+        // 先落盘，再让自动同步看见删除标记。期间更新的其他对话不能被旧快照覆盖。
+        const withoutTarget = () => {
+            const kept = this.cache.conversations.filter((item) => item.id !== id);
+            const ids = new Set(kept.map((item) => item.id));
+            return [...kept, ...remaining.filter((item) => !ids.has(item.id) && item.id !== id && !this.cache.bases[item.id]?.deleted && !this.cache.deleted.includes(item.id))];
+        };
+        const operation = this.writes
+            .catch(() => {})
+            .then(async () => {
+                this.assertActive();
+                const deleted = [...new Set([...this.cache.deleted, id])];
+                await this.deps.write(this.serialize({ ...this.cache, conversations: withoutTarget(), deleted }));
+                this.assertActive();
+                if (!this.cache.deleted.includes(id) && !this.cache.bases[id]?.deleted) this.cache.deleted.push(id);
+                this.cache.conversations = withoutTarget();
+                if (this.running) this.again = true;
+                this.publishStatus({ phase: this.deps.cloud ? "pending" : "local" });
+                return [...this.cache.conversations];
+            });
+        this.writes = operation.catch(() => {});
+        return operation;
+    }
+    async syncDeletion(id: string) {
+        this.assertActive();
+        if (!this.deps.cloud || !this.cache.deleted.includes(id)) return;
+        const detail = await this.deps.api.sync(id, { delete: true });
+        this.assertActive();
+        if (detail.id !== id || detail.deleted !== true) throw new Error("云端尚未确认删除对话，本机已保留待同步记录");
+        await this.apply(detail);
     }
     removeMessages(id: string, messageIDs: string[]) {
         this.assertActive();
@@ -252,8 +279,7 @@ export class CreationHistorySync {
                 this.assertActive();
                 await this.writes;
                 for (const id of [...this.cache.deleted]) {
-                    this.assertActive();
-                    await this.apply(await this.deps.api.sync(id, { delete: true }));
+                    await this.syncDeletion(id);
                 }
                 for (const source of [...this.cache.conversations]) {
                     try {

@@ -6,6 +6,7 @@ import type { CreationConversation, CreationMode } from "@/pages/create/creation
 import { loadCreationConversations } from "@/services/creation-conversation-store";
 import { readCreationConversationNavigation, readCreationConversationSnapshot, subscribeCreationConversationSnapshot, writeCreationConversationSnapshot } from "@/services/creation-conversation-snapshot";
 import { useUserStore } from "@/stores/use-user-store";
+import { useConfirmDeleteCreationConversation } from "./extend-use-confirm-delete-creation-conversation";
 
 export function useCreationSidebarHistory(userId: string) {
     const { pathname } = useLocation();
@@ -14,6 +15,7 @@ export function useCreationSidebarHistory(userId: string) {
     const readNavigation = useCallback(() => readCreationConversationNavigation(userId), [userId]);
     const conversations = useSyncExternalStore(subscribeCreationConversationSnapshot, readSnapshot, readSnapshot);
     const navigation = useSyncExternalStore(subscribeCreationConversationSnapshot, readNavigation, readNavigation);
+    const confirmDelete = useConfirmDeleteCreationConversation(userId);
     const [attempt, setAttempt] = useState(0);
     const [failure, setFailure] = useState<{ userId: string; message: string } | null>(null);
     useEffect(() => {
@@ -61,5 +63,6 @@ export function useCreationSidebarHistory(userId: string) {
         refetch: () => setAttempt((value) => value + 1),
         activeId: home ? navigation?.activeId || "" : "",
         canSelect: home ? Boolean(navigation?.canSelect) : true,
+        confirmDelete,
     };
 }
