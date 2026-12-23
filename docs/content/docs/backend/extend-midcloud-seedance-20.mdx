@@ -1,0 +1,41 @@
+---
+title: MidCloud 中转 Seedance 2.0
+description: 在视频线路启用 MidCloud 的方舟兼容接口，配置模型、素材和任务查询
+---
+
+# MidCloud 中转 Seedance 2.0
+
+这条协议适用于通过 MidCloud 调用 Seedance 2.0 的视频线路。插件 ID 为 `midcloud-seedance-20`。火山方舟直连和 Seedance 2.5 线路可继续使用各自的协议。
+
+## 后台配置
+
+1. 打开「插件管理」。如果列表中没有「MidCloud 中转 Seedance 2.0 视频生成」，点击「上传插件」，选择 `midcloud-seedance-20.yingce-plugin` 并启用。
+2. 在「渠道与模型」设置渠道根地址 `https://ai.mid-cloud.cn`，把 MidCloud 令牌填入密钥栏。拉取模型，核对当前令牌可用的型号。
+3. 编辑视频线路，选择「MidCloud 中转 Seedance 2.0 视频生成」。上游模型名填写下表中的完整 ID。若某个价格档位单独指定了上游模型名，也要核对该值。
+4. 换协议时原有的能力参数会保留。打开「能力与参数」，应用对应型号的视频预设，例如「应用 doubao-seedance-2-0-260128 视频预设」。核对画幅、分辨率、参考素材上限和价格后保存。
+
+| 型号 | 上游模型名 | 预设分辨率 |
+| --- | --- | --- |
+| 标准版 | `doubao-seedance-2-0-260128` | 480p、720p、1080p |
+| Fast | `doubao-seedance-2-0-fast-260128` | 480p、720p |
+| Mini | `doubao-seedance-2-0-mini-260615` | 480p、720p |
+
+### 仅上传插件到旧版本
+
+预设随前后端发布。若没有对应的预设按钮，可手动开启文生视频、图生视频和参考生视频。时长设为 4 至 15 秒，步长 1 秒，默认 5 秒。默认分辨率选 720p，默认画幅选 `adaptive`，其余画幅可选 21:9、16:9、4:3、1:1、3:4、9:16。
+
+- 图生视频可传一张首帧图，或分别指定首帧和尾帧。该模式不能混用其他参考素材。
+- 参考生视频最多传 9 张图、3 个视频和 3 个音频。参考音频需要搭配图片或视频。视频和音频的总时长上限分别为 15 秒。
+- 素材发送方式选协议默认或 URL。使用本地存储时，确认 MidCloud 能在有效期内下载签名地址中的原始素材。
+
+## 核对请求
+
+「请求协议 → 校验请求与响应」只检查本地映射。个人设置中自定义渠道的连接测试使用前端内置请求，无法验证此插件的中转路径。真实生成会产生上游费用，可用画布中的标准版、720p、5 秒检查以下流程。
+
+1. 渠道从根地址请求 `GET /v1/models`。插件创建任务走 `POST /doubao/api/v3/contents/generations/tasks`，渠道地址无需追加路径。
+2. 创建响应中的 `id` 是 MidCloud 任务编号。插件用该值查询 `GET /doubao/api/v3/contents/generations/tasks/{task_id}`。`upstream_task_id` 仅供上游排查。
+3. 成功后宿主从 `content.video_url` 或顶层 `video_url` 下载视频。查看请求明细时请隐藏令牌和媒体地址签名。
+
+如果请求路径缺少 `/doubao`，请核对这次任务实际命中的线路和协议版本。若路径正确但仍报 `not configured for any group available to this request`，请用同一令牌核对模型列表，并让 MidCloud 确认该令牌可用的分组是否已配置对应模型。排查时提供请求 ID、时间、路径及上游模型名即可。
+
+参见 MidCloud 的[模型列表](https://ai-mid-cloud.apifox.cn/523309727e0)、[创建任务](https://ai-mid-cloud.apifox.cn/523601400e0)和[查询任务](https://ai-mid-cloud.apifox.cn/523601401e0)。

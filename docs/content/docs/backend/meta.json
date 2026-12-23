@@ -27,6 +27,7 @@
     "protocol-plugins",
     "request-protocols",
     "official-video-protocols",
+    "extend-midcloud-seedance-20",
     "canvas-data-structure",
     "canvas-operations-sync"
   ]
