@@ -243,6 +243,9 @@ func (s *Service) eligibleLogicalRoutes(access *userGroupAccess, routes []cached
 	eligible := make([]cachedLogicalRoute, 0, len(routes))
 	maxPriority := math.MinInt
 	for _, route := range routes {
+		if intent.requiredProtocol != "" && string(route.ChannelModel.Protocol) != intent.requiredProtocol {
+			continue
+		}
 		if !route.Route.Enabled || route.Route.Weight <= 0 || tried[route.Route.ID] || s.logicalRouteBlocked(route) {
 			continue
 		}

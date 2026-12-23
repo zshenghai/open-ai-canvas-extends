@@ -15,13 +15,29 @@ import (
 )
 
 const (
-	midCloudSeedanceID    = "midcloud-seedance-20"
-	midCloudSeedanceModel = "doubao-seedance-2-0-260128"
-	midCloudSeedanceTasks = "/doubao/api/v3/contents/generations/tasks"
+	midCloudSeedanceID      = "midcloud-seedance-20"
+	midCloudSeedanceModel   = "doubao-seedance-2-0-260128"
+	midCloudSeedance25ID    = "midcloud-seedance-25"
+	midCloudSeedance25Model = "doubao-seedance-2-5-260628"
+	midCloudSeedanceTasks   = "/doubao/api/v3/contents/generations/tasks"
 )
 
-func TestMidCloudSeedanceProtocolEditorAndPresets(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join("..", "..", "..", "plugin-packages", midCloudSeedanceID+".yingce-plugin"))
+func TestMidCloudSeedance(t *testing.T) {
+	for _, tc := range []struct{ id, model string }{
+		{midCloudSeedanceID, midCloudSeedanceModel},
+		{midCloudSeedance25ID, midCloudSeedance25Model},
+	} {
+		t.Run(tc.id, func(t *testing.T) {
+			t.Run("editor", func(t *testing.T) { testMidCloudSeedanceProtocolEditorAndPresets(t, tc.id, tc.model) })
+			t.Run("references", func(t *testing.T) { testMidCloudSeedanceCanvasReferences(t, tc.id, tc.model) })
+			t.Run("runtime", func(t *testing.T) { testMidCloudSeedanceVideoRuntime(t, tc.id, tc.model) })
+		})
+	}
+}
+
+func testMidCloudSeedanceProtocolEditorAndPresets(t *testing.T, id, modelID string) {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "plugin-packages", id+".yingce-plugin"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,16 +56,38 @@ func TestMidCloudSeedanceProtocolEditorAndPresets(t *testing.T) {
 			models = param.Values
 		}
 	}
-	if len(models) != 3 || models[0] != midCloudSeedanceModel {
-		t.Fatalf("editor example model list: %v", models)
+	wantModels := []string{midCloudSeedanceModel, "doubao-seedance-2-0-fast-260128", "doubao-seedance-2-0-mini-260615"}
+	if id == midCloudSeedance25ID {
+		wantModels = []string{midCloudSeedance25Model, "doubao-seedance-2-5-flash-261115"}
 	}
-	for _, model := range models {
-		video := DefaultModelCapabilityConfigForModel(provider.ID, model).Video
-		if video.DefaultRatio != "adaptive" || video.DefaultResolution != "720p" || video.Duration.Default != 5 ||
-			video.Duration.Min != 4 || video.Duration.Max != 15 || video.References.MaxImages != 9 ||
-			video.References.MaxVideos != 3 || video.References.MaxAudios != 3 ||
-			!slices.Contains(video.Operations, "reference_to_video") || slices.Contains(video.Resolutions, "1080p") != (model == midCloudSeedanceModel) {
-			t.Fatalf("unexpected preset for %s: %#v", model, video)
+	if provider.ID != id || !slices.Equal(models, wantModels) {
+		t.Fatalf("editor %s models: %v", provider.ID, models)
+	}
+	for _, name := range models {
+		video := DefaultModelCapabilityConfigForModel(provider.ID, name).Video
+		maxSeconds, maxImages, maxVideos, maxAudios := 15, 9, 3, 3
+		if id == midCloudSeedance25ID {
+			maxSeconds, maxImages, maxVideos, maxAudios = 30, 30, 10, 10
+			if name != modelID {
+				maxImages, maxVideos, maxAudios = 10, 5, 5
+			}
+		}
+		if video == nil || video.DefaultRatio != "adaptive" || video.DefaultResolution != "720p" || video.Duration.Default != 5 ||
+			!videoDurationAllowed(video.Duration, -1) || videoDurationAllowed(video.Duration, 0) ||
+			video.Duration.Min != 4 || video.Duration.Max != maxSeconds || video.References.MaxImages != maxImages ||
+			video.References.MaxVideos != maxVideos || video.References.MaxAudios != maxAudios ||
+			!slices.Contains(video.Operations, "reference_to_video") || slices.Contains(video.Resolutions, "1080p") != (name == modelID) ||
+			slices.Contains(video.Operations, "audio_to_video") != (id == midCloudSeedance25ID) {
+			t.Fatalf("unexpected preset for %s: %#v", name, video)
+		}
+		video.Duration.Automatic = false
+		config, err := NormalizeModelCapabilityConfigForModel("video", id, name, &ModelCapabilityConfig{Version: 1, Video: video})
+		if err != nil || !videoDurationAllowed(config.Video.Duration, -1) {
+			t.Fatalf("legacy channel for %s did not gain automatic duration: %v", name, err)
+		}
+		spec, err := CapabilitySpecFromModelCapabilityConfig(config, "video")
+		if err != nil || !MatchCapability(spec, ModelRequestIntent{Capability: "video", Options: map[string]any{"videoSeconds": -1}}).Matched {
+			t.Fatalf("auto duration unavailable for routing %s: %v", name, err)
 		}
 	}
 	// 后台校验示例只传 output，响应里的视频地址位于顶层。
@@ -88,12 +126,13 @@ func TestMidCloudSeedanceProtocolEditorAndPresets(t *testing.T) {
 	}
 }
 
-func TestMidCloudSeedanceCanvasReferences(t *testing.T) {
-	adapter := loadOfficialProtocolAdapterForTest(t, midCloudSeedanceID+".yingce-plugin")
+func testMidCloudSeedanceCanvasReferences(t *testing.T, id, modelID string) {
+	t.Helper()
+	adapter := loadOfficialProtocolAdapterForTest(t, id+".yingce-plugin")
 	input := canvasGenerationInput{
 		Mode: "video", Prompt: "镜头按参考移动",
-		Config:          providerConfig{InterfaceType: midCloudSeedanceID, Model: midCloudSeedanceModel, VideoSeconds: "10", Size: "16:9", VQuality: "480p"},
-		VideoCapability: DefaultModelCapabilityConfigForModel(midCloudSeedanceID, midCloudSeedanceModel).Video,
+		Config:          providerConfig{InterfaceType: id, Model: modelID, VideoSeconds: "10", Size: "16:9", VQuality: "480p"},
+		VideoCapability: DefaultModelCapabilityConfigForModel(id, modelID).Video,
 		Metadata:        map[string]any{"videoEditOperation": "reference_to_video"},
 		ReferenceImages: []providerMedia{{ID: "image", Role: "reference", URL: "https://cdn.example/file/resource.jpg"}},
 	}
@@ -123,16 +162,18 @@ func TestMidCloudSeedanceCanvasReferences(t *testing.T) {
 	}
 }
 
-func TestMidCloudSeedanceVideoRuntime(t *testing.T) {
+func testMidCloudSeedanceVideoRuntime(t *testing.T, id, modelID string) {
+	t.Helper()
 	allowLoopbackProviderTest(t)
-	adapter := loadOfficialProtocolAdapterForTest(t, midCloudSeedanceID+".yingce-plugin")
+	adapter := loadOfficialProtocolAdapterForTest(t, id+".yingce-plugin")
 	registry, err := protocol.NewRegistry(adapter)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var creates, polls, downloads atomic.Int32
+	var creates, polls, downloads, frames atomic.Int32
+	picture := mediaTestPNG(t)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/output.mp4" && (r.Header.Get("Authorization") != "Bearer test-key" || r.Header.Get("Content-Type") != "application/json") {
+		if r.URL.Path != "/output.mp4" && r.URL.Path != "/frame.png" && (r.Header.Get("Authorization") != "Bearer test-key" || r.Header.Get("Content-Type") != "application/json") {
 			t.Error("missing channel bearer authentication or JSON content type")
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
@@ -140,14 +181,20 @@ func TestMidCloudSeedanceVideoRuntime(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.Method + " " + r.URL.Path {
 		case "POST " + midCloudSeedanceTasks:
-			creates.Add(1)
+			count := creates.Add(1)
 			var body struct {
-				Model   string
-				Content []struct{ Type, Role string }
+				Model, Ratio string
+				Content      []struct{ Type, Role string }
+				Duration     int
+				LastFrame    *bool `json:"return_last_frame"`
 			}
-			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Model != midCloudSeedanceModel ||
-				len(body.Content) != 2 || body.Content[0].Type != "text" || body.Content[1].Role != "first_frame" {
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Model != modelID ||
+				len(body.Content) != 2 || body.Content[0].Type != "text" || body.Content[1].Role != "first_frame" ||
+				body.Duration != -1 || body.LastFrame == nil || *body.LastFrame != (count == 1) {
 				t.Errorf("unexpected create payload: %#v, %v", body, err)
+			}
+			if id == midCloudSeedance25ID && body.Ratio != "adaptive" {
+				t.Errorf("first frame ratio = %q", body.Ratio)
 			}
 			fmt.Fprint(w, `{"id":"task_mock","upstream_task_id":"cgt_internal"}`)
 		case "GET " + midCloudSeedanceTasks + "/task_mock":
@@ -155,11 +202,19 @@ func TestMidCloudSeedanceVideoRuntime(t *testing.T) {
 				fmt.Fprint(w, `{"status":"processing"}`)
 				return
 			}
-			fmt.Fprintf(w, `{"status":"succeeded","content":{"video_url":"http://%s/output.mp4"}}`, r.Host)
+			if creates.Load() == 1 {
+				fmt.Fprintf(w, `{"status":"succeeded","duration":7,"content":{"video_url":"http://%s/output.mp4","last_frame_url":"http://%s/frame.png"}}`, r.Host, r.Host)
+			} else {
+				fmt.Fprintf(w, `{"status":"succeeded","duration":7,"video_url":"http://%s/output.mp4"}`, r.Host)
+			}
 		case "GET /output.mp4":
 			downloads.Add(1)
 			w.Header().Set("Content-Type", "video/mp4")
 			fmt.Fprint(w, "video")
+		case "GET /frame.png":
+			frames.Add(1)
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write(picture)
 		default:
 			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
 			http.NotFound(w, r)
@@ -168,12 +223,21 @@ func TestMidCloudSeedanceVideoRuntime(t *testing.T) {
 	defer server.Close()
 	input := canvasGenerationInput{
 		Mode: "video", Prompt: "茶壶展示",
-		Config:          providerConfig{BaseURL: server.URL + "/v1", APIKey: "test-key", InterfaceType: midCloudSeedanceID, Model: midCloudSeedanceModel},
+		Config:          providerConfig{BaseURL: server.URL + "/v1", Size: "16:9", APIKey: "test-key", InterfaceType: id, Model: modelID, VideoSeconds: "-1"},
 		Metadata:        map[string]any{"videoOperation": "image_to_video"},
 		ReferenceImages: []providerMedia{{URL: "https://cdn.example/file/resource.jpg"}},
 	}
 	result, err := runVideoTaskForTest(withProtocolRegistry(t.Context(), registry), input)
-	if err != nil || result["mode"] != "video" || creates.Load() != 1 || polls.Load() != 2 || downloads.Load() != 1 {
+	if err != nil || result["mode"] != "video" || creates.Load() != 1 || polls.Load() != 2 || downloads.Load() != 1 || frames.Load() != 1 {
 		t.Fatalf("create=%d poll=%d download=%d result=%v err=%v", creates.Load(), polls.Load(), downloads.Load(), result, err)
+	}
+	if result["lastFrame"] == nil || result["lastFrame"].(map[string]any)["mimeType"] != "image/png" ||
+		result["usage"] == nil || result["usage"].(map[string]any)["outputDurationSeconds"] != float64(7) {
+		t.Fatalf("missing tail frame or actual duration: %v", result)
+	}
+	input.Metadata["providerOptions"] = map[string]any{id: map[string]any{"return_last_frame": false}}
+	result, err = runVideoTaskForTest(withProtocolRegistry(t.Context(), registry), input)
+	if err != nil || result["mode"] != "video" || result["lastFrame"] != nil || frames.Load() != 1 {
+		t.Fatalf("video without last frame: %v, %v", result, err)
 	}
 }

@@ -247,20 +247,25 @@ func (s *Service) VideoProcessingOutputDurationMs(task model.Task) (int64, bool,
 	if !s.taskIsVideoProcessing(task) {
 		return 0, false, nil
 	}
+	duration, err := s.outputVideoDurationMs(task)
+	return duration, true, err
+}
+
+func (s *Service) outputVideoDurationMs(task model.Task) (int64, error) {
 	if resourceID, _ := taskOutputResource(task.ResultJSON, task.Type); resourceID != "" {
 		if resource, err := s.repo.ResourceForUser(task.UserID, resourceID); err == nil && resource.DurationMs > 0 {
-			return resource.DurationMs, true, nil
+			return resource.DurationMs, nil
 		}
 	}
 	var result struct {
 		Usage map[string]any `json:"usage"`
 	}
 	if json.Unmarshal([]byte(task.ResultJSON), &result) == nil {
-		if seconds, ok := numericScalar(result.Usage["outputDurationSeconds"]); ok && seconds > 0 {
-			return int64(math.Ceil(seconds * 1000)), true, nil
+		if seconds, ok := numericScalar(result.Usage["outputDurationSeconds"]); ok && seconds > 0 && seconds < float64(math.MaxInt64/2000) {
+			return int64(math.Ceil(seconds * 1000)), nil
 		}
 	}
-	return 0, true, errors.New("视频处理结果缺少有效输出时长")
+	return 0, errors.New("视频结果缺少有效输出时长")
 }
 
 // settleVideoProcessingBilling 处理按秒计费的视频处理订单；非处理任务或非按秒订单返回 handled=false。
@@ -270,8 +275,14 @@ func (s *Service) settleVideoProcessingBilling(task model.Task, providerRequestI
 	}
 	billing := s.taskBilling()
 	order, err := billing.BillingOrder(task.BillingOrderID)
-	if err != nil || order == nil || order.Capability != "video" || order.BillingMode != "per_second" {
+	if err != nil || order == nil || order.Capability != "video" {
 		return false, err
+	}
+	if handled, err := s.settleMidCloudAutomaticBilling(task, order, providerRequestID); handled || err != nil {
+		return handled, err
+	}
+	if order.BillingMode != "per_second" {
+		return false, nil
 	}
 	durationMs, handled, err := s.VideoProcessingOutputDurationMs(task)
 	if !handled {

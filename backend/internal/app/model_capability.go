@@ -196,6 +196,7 @@ type VideoReferenceConfig struct {
 const DefaultVideoPromptMaxChars = 8000
 
 type VideoDurationConfig struct {
+	Automatic bool   `json:"automatic,omitempty"`
 	Selection string `json:"selection"`
 	Min       int    `json:"min,omitempty"`
 	Max       int    `json:"max,omitempty"`
@@ -371,8 +372,11 @@ func NormalizeModelCapabilityConfigForModel(capability string, protocol string, 
 		}
 	}
 	resolvedVideo := *video
+	preset := officialVideoPreset(strings.TrimSpace(protocol), modelName)
+	// Auto is a provider feature, separate from the administrator's positive duration range.
+	resolvedVideo.Duration.Automatic = preset != nil && preset.Duration.Automatic && videoDurationSupported(video) && video.Processing == nil
 	if resolvedVideo.References.MaxTotalVideoDuration == nil || resolvedVideo.References.MaxTotalAudioDuration == nil {
-		if preset := officialVideoPreset(strings.TrimSpace(protocol), modelName); preset != nil && strings.TrimSpace(protocol) != "manchuang-seedance" {
+		if preset != nil && strings.TrimSpace(protocol) != "manchuang-seedance" {
 			if resolvedVideo.References.MaxTotalVideoDuration == nil {
 				resolvedVideo.References.MaxTotalVideoDuration = preset.References.MaxTotalVideoDuration
 			}
@@ -669,9 +673,9 @@ func CapabilitySpecFromModelCapabilityConfig(config *ModelCapabilityConfig, capa
 				spec.Options["fpsBand"] = anyValues(videoProcessingFPSBands)
 			}
 		} else if videoDurationSupported(video) {
-			if video.Duration.Selection == "enum" {
-				values := make([]any, 0, len(video.Duration.Values))
-				for _, value := range video.Duration.Values {
+			if video.Duration.Selection == "enum" || video.Duration.Automatic {
+				var values []any
+				for _, value := range video.Duration.choices() {
 					values = append(values, value)
 				}
 				spec.Options["videoSeconds"] = OptionConstraint{Values: values}

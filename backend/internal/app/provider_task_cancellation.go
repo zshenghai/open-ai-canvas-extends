@@ -129,7 +129,11 @@ func (s *Service) reconcileProviderCancellation(ctx context.Context, task *model
 	case providerCancellationSucceeded:
 		errorText := "取消请求发出前上游已完成，费用已结算"
 		var billingErr error
-		if err := billing.SettleBilling(task.BillingOrderID, task.ProviderRequestID); err != nil {
+		handled, err := s.settleVideoProcessingBilling(*task, task.ProviderRequestID)
+		if !handled && err == nil {
+			err = billing.SettleBilling(task.BillingOrderID, task.ProviderRequestID)
+		}
+		if err != nil {
 			errorText = "取消请求发出前上游已完成，但费用结算失败，需人工核对：" + err.Error()
 			billingErr = fmt.Errorf("取消确认后的计费结算失败：%w", err)
 			if uncertainErr := billing.MarkBillingUncertain(task.BillingOrderID, errorText); uncertainErr != nil {

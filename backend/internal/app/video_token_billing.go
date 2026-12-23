@@ -10,6 +10,7 @@ import (
 // VideoTokenEstimate separates the provider's pixel-frame estimate from our
 // reservation margin. The formula snapshot can settle videos without provider usage.
 type VideoTokenEstimate struct {
+	Automatic                  bool    `json:"automatic,omitempty"`
 	FormulaTokens              int64   `json:"formulaTokens"`
 	ReservedTokens             int64   `json:"reservedTokens"`
 	OutputWidth                int64   `json:"outputWidth"`
@@ -50,6 +51,10 @@ func estimateArkVideoTokens(input map[string]any) tokenBillingEstimate {
 func estimateArkVideoTokenUsage(input map[string]any) (*VideoTokenEstimate, error) {
 	config, _ := input["config"].(map[string]any)
 	seconds, err := strconv.ParseInt(strings.TrimSpace(fmt.Sprint(config["videoSeconds"])), 10, 64)
+	automatic := midCloudAutomaticSeconds(config)
+	if automatic > 0 {
+		seconds = automatic
+	}
 	if err != nil || seconds <= 0 || seconds > (math.MaxInt64-15_000)/1000 {
 		return nil, BadAuthRequest("视频 Token 预估需要有效的正整数生成时长")
 	}
@@ -63,30 +68,36 @@ func estimateArkVideoTokenUsage(input map[string]any) (*VideoTokenEstimate, erro
 		return nil, err
 	}
 	const fps, margin = int64(24), int64(10)
-	if dimensions.width > math.MaxInt64/dimensions.height/fps {
-		return nil, BadAuthRequest("视频尺寸超出 Token 计算范围")
+	formulaTokens, err := arkVideoFormulaTokens(dimensions, fps, seconds*1000, referenceMillis)
+	if err != nil {
+		return nil, err
 	}
-	pixels := dimensions.width * dimensions.height
-	if seconds > (math.MaxInt64-referenceMillis)/1000 {
-		return nil, BadAuthRequest("视频时长超出 Token 计算范围")
-	}
-	millis := seconds*1000 + referenceMillis
-	if millis > (math.MaxInt64-1_023_999)/(pixels*fps) {
-		return nil, BadAuthRequest("视频 Token 预估用量超出支持范围")
-	}
-	// Official formula: (input seconds + output seconds) * W * H * FPS / 1024.
-	// Provider usage takes precedence; otherwise the formula snapshot is billable.
-	formulaTokens := (millis*pixels*fps + 1_023_999) / 1_024_000
 	if formulaTokens > (math.MaxInt64-99)/(100+margin) {
 		return nil, BadAuthRequest("视频 Token 预授权用量超出支持范围")
 	}
 	return &VideoTokenEstimate{
+		Automatic:     automatic > 0,
 		FormulaTokens: formulaTokens, ReservedTokens: (formulaTokens*(100+margin) + 99) / 100,
 		OutputWidth: dimensions.width, OutputHeight: dimensions.height, FramesPerSecond: fps,
 		OutputSeconds: seconds, ReferenceSeconds: float64(referenceMillis) / 1000,
 		ReferenceDurationEstimated: durationEstimated, DimensionsEstimated: dimensionsEstimated,
 		ReservationMarginPercent: margin,
 	}, nil
+}
+
+func arkVideoFormulaTokens(dimensions videoDimensions, fps, outputMillis, referenceMillis int64) (int64, error) {
+	if dimensions.width > math.MaxInt64/dimensions.height/fps {
+		return 0, BadAuthRequest("视频尺寸超出 Token 计算范围")
+	}
+	pixels := dimensions.width * dimensions.height
+	if outputMillis > math.MaxInt64-referenceMillis {
+		return 0, BadAuthRequest("视频时长超出 Token 计算范围")
+	}
+	millis := outputMillis + referenceMillis
+	if millis > (math.MaxInt64-1_023_999)/(pixels*fps) {
+		return 0, BadAuthRequest("视频 Token 预估用量超出支持范围")
+	}
+	return (millis*pixels*fps + 1_023_999) / 1_024_000, nil
 }
 
 func videoReferenceMillis(raw any) (int64, bool, error) {

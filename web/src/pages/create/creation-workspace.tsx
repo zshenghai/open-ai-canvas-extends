@@ -992,13 +992,20 @@ function ThinkingControl({ levels, value, resolvedLevel, onChange, disabled }: {
 function DurationMenu({ profile, seconds, onChange, protocol }: { profile: VideoCapabilityConfig; seconds: string; onChange: (value: string) => void; protocol?: string }) {
     const [open, setOpen] = useState(false);
     const value = Number(normalizeVideoValue(profile, { seconds }, protocol).seconds);
+    const label = value === -1 ? "自动" : `${value} 秒`;
     const presets = profile.duration.selection === "enum" ? videoDurationOptions(profile) : [];
     const fallbackPreset = presets.length ? presets : [profile.duration.default];
     const min = profile.duration.selection === "range" ? profile.duration.min || 1 : Math.min(...fallbackPreset);
     const max = profile.duration.selection === "range" ? Math.max(min, profile.duration.max || min) : Math.max(...fallbackPreset);
     const step = Math.max(1, profile.duration.step || 1);
     const durationControl =
-        profile.duration.selection === "range" ? (
+        profile.duration.selection === "range" && value === -1 ? (
+            <div className="creation-duration-choices">
+                <button type="button" onClick={() => onChange(String(profile.duration.default))}>
+                    {profile.duration.default}s
+                </button>
+            </div>
+        ) : profile.duration.selection === "range" ? (
             <>
                 <input className="h-8 w-full" style={{ accentColor: "var(--creation-text)" }} type="range" min={min} max={max} step={step} value={value} aria-label="视频时长（秒）" onChange={(event) => onChange(event.target.value)} />
                 <div className="flex justify-between px-0.5 text-[var(--fs-tiny)] text-[var(--creation-muted)]">
@@ -1045,15 +1052,22 @@ function DurationMenu({ profile, seconds, onChange, protocol }: { profile: Video
                 <div className="creation-duration-menu">
                     <div className="creation-duration-heading">
                         <span>时长</span>
-                        <strong>{value} 秒</strong>
+                        <strong>{label}</strong>
                     </div>
+                    {profile.duration.automatic ? (
+                        <div className="creation-duration-choices">
+                            <button type="button" aria-pressed={value === -1} className={value === -1 ? "is-selected" : ""} onClick={() => onChange("-1")}>
+                                自动
+                            </button>
+                        </div>
+                    ) : null}
                     {durationControl}
                 </div>
             }
         >
-            <button type="button" className="creation-chat-control is-duration" aria-label={`视频时长：${value}秒`}>
+            <button type="button" className="creation-chat-control is-duration" aria-label={`视频时长 ${label}`}>
                 <Clock3 />
-                <span>{value}s</span>
+                <span>{value === -1 ? label : `${value}s`}</span>
                 <ChevronDown className={open ? "is-open" : ""} />
             </button>
         </Popover>

@@ -25,7 +25,7 @@ test("后台和个人渠道的调用协议列表、悬浮提示和选中来源�
             expect(html).toContain("Agnes AI / 中云 · " + selected.version);
             expect(modelProtocolSummary(selected.id, protocols)).toContain("Agnes AI / 中云");
             expect(protocols[0].create).toBe(selected.create);
-            expect(selected.vendor).toBe("Agnes AI / 影策");
+            expect(selected.vendor).toBe("Agnes AI / 中云");
         }
     } finally {
         get.mockRestore();

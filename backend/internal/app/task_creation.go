@@ -437,6 +437,10 @@ func applyRoutedProviderSelection(input map[string]any, routed *RoutedModel) map
 	// interfaceType；缺失会让依赖协议的尺寸换算（比例 → 像素）静默跳过，把 16:9 这类比例
 	// 原样发给只认 WIDTHxHEIGHT 的上游（OpenAI Images 直接拒绝）。
 	nextConfig["interfaceType"] = string(routed.ChannelModel.Protocol)
+	if routed.Intent.requiredProtocol == "midcloud-seedance-25" {
+		nextConfig["videoSeconds"] = "-1"
+		input["capabilityOptions"] = maps.Clone(routed.Intent.Options)
+	}
 	nextConfig["protocolRelease"], nextConfig["priceRevision"], nextConfig["profileRevision"] = routed.ChannelModel.ProtocolRelease, routed.ChannelModel.PriceVersion, routed.ChannelModel.CapabilityVersion
 	providerModelKey := routed.ChannelModel.ProviderModelKey
 	if routed.PriceTier != nil {
@@ -481,6 +485,7 @@ func normalizeTaskInput(input map[string]any) (map[string]any, error) {
 	if err := json.Unmarshal(encoded, &normalized); err != nil {
 		return nil, BadAuthRequest("任务输入格式无效")
 	}
+	delete(normalized, "automaticVideoDuration")
 	if config, ok := normalized["config"].(map[string]any); ok {
 		if encoded, ok := config["imageParameters"].(string); ok {
 			var parameters map[string]any
@@ -683,6 +688,12 @@ func (s *Service) resolveSystemChannelModelSelection(access *userGroupAccess, in
 		capabilitySpec = &spec
 	}
 	applyChannelCapabilityDefaults(nextConfig, channelModel.Capability, capabilityConfig)
+	if channelModel.Capability == "video" && midCloudVideoEdit(input) {
+		if channelModel.Protocol != "midcloud-seedance-25" {
+			return input, ModelCapabilityNotSupported("该视频编辑模式需要 MidCloud Seedance 2.5 线路")
+		}
+		nextConfig["videoSeconds"] = "-1"
+	}
 	// layerCount 属于路由与计价规格，不属于协议声明的图片参数，不能交给参数解析器。
 	var layeredLayerCount any
 	if explicit, ok := input["capabilityOptions"].(map[string]any); ok {

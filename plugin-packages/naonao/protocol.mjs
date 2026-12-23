@@ -14,7 +14,7 @@ export function naonaoVideoSpec({ ref, omit, coalesce, map, filter, eq, gt, lte,
   };
 
   return {
-    id: "naonao", providerId: "naonao", version: "1.0.0",
+    id: "naonao", providerId: "naonao", version: "1.0.1",
     name: "闹闹API", vendor: "闹闹API", capability: "video", auth: bearer,
     description: "通过豆包格式视频接口提交参考图片、音频和视频，轮询并保存成片。",
     readmeIntro: "导入后，在「渠道与模型」填写服务商当前的 API Base URL 和 Key。渠道模型选择「闹闹API」，填写上游模型 ID，按模型实际能力配置素材种类和数量。使用参考素材时，在「支持模式」启用全模态参考，画布选择「全能参考」。",

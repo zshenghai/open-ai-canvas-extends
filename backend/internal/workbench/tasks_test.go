@@ -6,6 +6,21 @@ import (
 	"yingce/backend/internal/model"
 )
 
+func TestNormalizeTaskParametersAutomaticVideoDuration(t *testing.T) {
+	parameters, err := normalizeTaskParameters(KindVideo, map[string]any{"seconds": float64(-1)})
+	if err != nil || parameters["seconds"] != -1 {
+		t.Fatalf("automatic seconds were lost: %v, %v", parameters, err)
+	}
+	for _, value := range []float64{-2, -1.5, 0} {
+		if _, err := normalizeTaskParameters(KindVideo, map[string]any{"seconds": value}); err == nil {
+			t.Fatalf("invalid seconds accepted: %v", value)
+		}
+	}
+	if _, err := normalizeTaskParameters(KindImage, map[string]any{"count": -1}); err == nil {
+		t.Fatal("automatic video duration accepted as an image count")
+	}
+}
+
 func TestResolveVideoTaskOperationUsesReferenceRoles(t *testing.T) {
 	s, db, _ := newWorkbenchTest(t)
 	for _, resource := range []model.Resource{

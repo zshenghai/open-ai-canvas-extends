@@ -327,8 +327,13 @@ export function projectLogicalCapability(spec: CapabilitySpec, defaults: Record<
         projected.video.operations = spec.operations || [];
         projected.video.defaultOperation = spec.operations?.[0] || "";
         const duration = spec.options?.videoSeconds || spec.options?.duration;
-        if (duration?.values?.length) projected.video.duration = { selection: "enum", values: duration.values.map(Number).filter(Number.isFinite), default: Number(defaults.videoSeconds ?? duration.values[0]) };
-        else if (duration?.min !== undefined && duration.max !== undefined) projected.video.duration = { selection: "range", min: duration.min, max: duration.max, step: duration.step || 1, default: Number(defaults.videoSeconds ?? duration.min) };
+        if (duration?.values?.length) {
+            const values = duration.values.map(Number);
+            const fixed = values.filter((value) => Number.isInteger(value) && value > 0);
+            const automatic = values.includes(-1);
+            const initial = Number(defaults.videoSeconds ?? fixed[0] ?? (automatic ? -1 : projected.video.duration.default));
+            projected.video.duration = { selection: "enum", values: fixed, default: fixed.includes(initial) || (automatic && initial === -1) ? initial : (fixed[0] ?? projected.video.duration.default), ...(automatic ? { automatic } : {}) };
+        } else if (duration?.min !== undefined && duration.max !== undefined) projected.video.duration = { selection: "range", min: duration.min, max: duration.max, step: duration.step || 1, default: Number(defaults.videoSeconds ?? duration.min) };
         projected.video.ratios = stringValues(spec.options?.size || spec.options?.aspectRatio);
         projected.video.defaultRatio = concreteDefault(defaults.size, projected.video.ratios, "");
         projected.video.resolutions = stringValues(spec.options?.vquality || spec.options?.resolution);

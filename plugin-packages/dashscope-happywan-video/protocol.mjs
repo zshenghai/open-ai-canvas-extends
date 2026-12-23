@@ -33,7 +33,7 @@ export function dashscopeHappywanVideoSpec({ ref, omit, coalesce, map, filter, e
   const checked = (assert, message) => ({ assert, message: `HappyWan · ${message}` });
 
   return {
-    id, providerId: id, version: "1.0.0",
+    id, providerId: id, version: "1.0.1",
     name: "DashScope HappyWan Video", vendor: "Alibaba Cloud", capability: "video",
     baseUrl: "", auth: bearer, requiresPublicMediaUrls: true,
     description: "通过阿里云百炼 HappyWan 全能参考视频接口生成视频。渠道 Base URL 必须是模型所在地域的业务空间专属 Endpoint。",

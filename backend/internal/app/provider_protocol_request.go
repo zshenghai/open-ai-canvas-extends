@@ -116,6 +116,16 @@ func protocolRequestFromInput(input canvasGenerationInput) protocol.GenerationRe
 			}
 		}
 	}
+	if input.Mode == "video" && isMidCloudSeedance(input.Config.InterfaceType) {
+		options := make(map[string]any)
+		for name, value := range request.ProviderOptions[input.Config.InterfaceType] {
+			options[name] = value
+		}
+		if options["return_last_frame"] == nil {
+			options["return_last_frame"] = true
+		}
+		request.ProviderOptions[input.Config.InterfaceType] = options
+	}
 	if input.Mode == "image" && input.Config.InterfaceType == string(model.ChannelInterfaceGrokImage) {
 		options := make(map[string]any)
 		for name, value := range request.ProviderOptions[input.Config.InterfaceType] {

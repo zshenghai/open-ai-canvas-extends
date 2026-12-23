@@ -88,6 +88,7 @@ ADR-0001～0007 的站内手工剪辑方案已随产品减负退场，保留为�
 - [相对深度视频](content/docs/backend/video-depth.mdx)
 - [MiniMax H3 自部署视频](content/docs/backend/minimax-h3-self-hosted-video.mdx)
 - [MidCloud 中转 Seedance 2.0 视频](content/docs/backend/extend-midcloud-seedance-20.mdx)
+- [MidCloud 中转 Seedance 2.5 视频](content/docs/backend/extend-midcloud-seedance-25.mdx)
 - [后端数据库](content/docs/backend/backend-database.mdx)
 - [代码地图](content/docs/backend/code-map.mdx)
 - [待办](content/docs/progress/todo.mdx)

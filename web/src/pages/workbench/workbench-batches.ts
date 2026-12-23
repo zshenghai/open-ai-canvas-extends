@@ -308,7 +308,8 @@ export function workbenchParameterSummary(kind: WorkbenchKind, parameters: Recor
         if (quality && quality !== "auto" && !/^\d(\.\d)?k$/i.test(quality)) items.push({ low: "快速", medium: "标准", high: "高清", standard: "标准", hd: "高清" }[quality.toLowerCase()] || quality);
     } else {
         const seconds = Number(parameters.seconds);
-        if (Number.isFinite(seconds) && seconds > 0) items.push(`${seconds} 秒`);
+        if (seconds === -1) items.push("自动时长");
+        else if (Number.isFinite(seconds) && seconds > 0) items.push(`${seconds} 秒`);
         const ratio = ratioLabel(parameters.ratio);
         if (ratio) items.push(ratio);
         const resolution = text(parameters.resolution);

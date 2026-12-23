@@ -17,6 +17,7 @@ test("内置文档显示中云并保留可复制的原始清单、代码示例�
     expect(rendered).toContain("中云统一视频请求");
     expect(rendered.split(marker)[1]).toBe(manifest.documentation.trim().split(marker)[1]);
     expect(getPluginDocumentation(manifest, "uploaded")).toBe(manifest.documentation.trim());
-    expect(getPluginDocumentation({ ...manifest, documentation: "" })).toContain("厂商 / 平台：中云社区");
+    expect(getPluginDocumentation({ ...manifest, documentation: "" })).toContain("作者：中云社区");
+    expect(getPluginDocumentation({ ...manifest, author: "影策社区", documentation: "" })).toContain("厂商 / 平台：中云社区");
     expect(displayBrandText("登录影策中转站 https://example.org/影策；`影策`；影策画布")).toBe("登录影策中转站 https://example.org/影策；`影策`；中云画布");
 });

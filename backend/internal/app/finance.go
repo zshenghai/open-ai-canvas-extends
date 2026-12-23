@@ -119,9 +119,10 @@ type ResolveBillingBatchResult struct {
 }
 
 type tokenBillingEstimate struct {
-	InputTokens  int64
-	OutputTokens int64
-	Video        *VideoTokenEstimate
+	InputTokens           int64
+	OutputTokens          int64
+	Video                 *VideoTokenEstimate
+	AutomaticVideoSeconds int64
 	// ReferenceVideos 与计费方式无关地描述参考视频，按秒和 Token 都据此决定是否计入参考视频。
 	ReferenceVideos referenceVideoUsage
 	Err             error
@@ -442,7 +443,17 @@ func (s *Service) resolveBillingOrder(actor *model.User, id string, action strin
 			}
 			return s.repo.BillingOrder(id)
 		}
-		err = s.SettleBilling(id, order.ProviderRequestID)
+		handled := false
+		if order.Capability == "video" && order.TaskID != "" && (order.BillingMode == "per_second" || order.BillingMode == "token") {
+			task, taskErr := s.repo.Task(order.TaskID)
+			if taskErr != nil {
+				return nil, taskErr
+			}
+			handled, err = s.settleMidCloudAutomaticBilling(*task, order, order.ProviderRequestID)
+		}
+		if !handled && err == nil {
+			err = s.SettleBilling(id, order.ProviderRequestID)
+		}
 	case "refund":
 		err = s.RefundBilling(id, note)
 	}
@@ -613,7 +624,7 @@ func (s *Service) newLogicalModelBillingOrder(userID string, task *model.Task, i
 		return nil, err
 	}
 	var videoFormulaTokens int64
-	if logicalModel.BillingMode == "token" && tokenEstimate.Video != nil {
+	if logicalModel.BillingMode == "token" && tokenEstimate.Video != nil && !tokenEstimate.Video.Automatic {
 		videoFormulaTokens = tokenEstimate.Video.FormulaTokens
 	}
 	order := &model.BillingOrder{
@@ -831,7 +842,7 @@ func (s *Service) newBillingOrderWithPriceTierAt(pricedAt time.Time, userID stri
 		return nil, err
 	}
 	var videoFormulaTokens int64
-	if tier.BillingMode == "token" && tokenEstimate.Video != nil {
+	if tier.BillingMode == "token" && tokenEstimate.Video != nil && !tokenEstimate.Video.Automatic {
 		videoFormulaTokens = tokenEstimate.Video.FormulaTokens
 	}
 	order := &model.BillingOrder{
@@ -988,6 +999,8 @@ func estimateTaskTokens(input map[string]any) tokenBillingEstimate {
 func estimateTaskBillingTokens(input map[string]any, capability string) tokenBillingEstimate {
 	if capability == "video" {
 		estimate := estimateArkVideoTokens(input)
+		config, _ := input["config"].(map[string]any)
+		estimate.AutomaticVideoSeconds = midCloudAutomaticSeconds(config)
 		estimate.ReferenceVideos = referenceVideoUsageFromInput(input)
 		return estimate
 	}
@@ -1082,6 +1095,11 @@ func requestedBillingQuantity(capability string, config map[string]any) int64 {
 	}
 	if config == nil {
 		return billingQuantity(capability, nil)
+	}
+	if capability == "video" {
+		if seconds := midCloudAutomaticSeconds(config); seconds > 0 {
+			return seconds
+		}
 	}
 	return billingQuantity(capability, config["videoSeconds"])
 }

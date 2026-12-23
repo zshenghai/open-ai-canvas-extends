@@ -1105,13 +1105,37 @@ func validateGPTImage2CustomSize(value string) error {
 }
 
 func videoDurationAllowed(value VideoDurationConfig, seconds int) bool {
+	if seconds == -1 {
+		return value.Automatic
+	}
 	if value.Selection == "enum" {
 		return containsInt(value.Values, seconds)
 	}
 	return seconds >= value.Min && seconds <= value.Max && value.Step > 0 && (seconds-value.Min)%value.Step == 0
 }
 
+func (value VideoDurationConfig) choices() []int {
+	var choices []int
+	if value.Selection == "enum" {
+		choices = append(choices, value.Values...)
+	} else if value.Step > 0 && value.Min >= 1 && value.Max <= 3600 {
+		for seconds := value.Min; seconds <= value.Max; seconds += value.Step {
+			choices = append(choices, seconds)
+			if value.Step > value.Max-seconds {
+				break
+			}
+		}
+	}
+	if value.Automatic {
+		choices = append(choices, -1)
+	}
+	return choices
+}
+
 func (value VideoDurationConfig) allowedValues() any {
+	if value.Automatic {
+		return value.choices()
+	}
 	if value.Selection == "enum" {
 		return value.Values
 	}
@@ -1145,6 +1169,10 @@ func videoDurationSpan(value VideoDurationConfig) (low, high, step int, list str
 
 // videoDurationAllowedLabel 用与 videoDurationAllowed 相同的口径描述可选时长，例如“5–30 秒，步长 1”“可选 5、10 秒”。
 func videoDurationAllowedLabel(value VideoDurationConfig) string {
+	if value.Automatic {
+		value.Automatic = false
+		return videoDurationAllowedLabel(value) + "，或自动（-1）"
+	}
 	low, high, step, list, ok := videoDurationSpan(value)
 	switch {
 	case !ok:
@@ -1159,6 +1187,10 @@ func videoDurationAllowedLabel(value VideoDurationConfig) string {
 
 // videoDurationSupportLabel 是写进业务提示的简短版本，例如“5–30 秒”“5、10 秒”。
 func videoDurationSupportLabel(value VideoDurationConfig) string {
+	if value.Automatic {
+		value.Automatic = false
+		return videoDurationSupportLabel(value) + " 或自动"
+	}
 	low, high, step, list, ok := videoDurationSpan(value)
 	switch {
 	case !ok:

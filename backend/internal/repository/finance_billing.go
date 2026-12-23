@@ -320,7 +320,7 @@ func (r *Repository) MarkBillingUncertain(id string, errorText string) error {
 }
 
 func (r *Repository) SettleBillingOrder(id string, providerRequestID string) error {
-	return r.settleBillingOrder(id, providerRequestID, nil)
+	return r.settleBillingOrder(id, providerRequestID, nil, nil)
 }
 
 // Lock the task before its order, as in retry. Measurement happened outside
@@ -365,10 +365,60 @@ func (r *Repository) SettleReviewedAudio(order *model.BillingOrder, task *model.
 }
 
 func (r *Repository) SettleBillingOrderWithAudioDuration(id string, providerRequestID string, durationMs int64) error {
-	return r.settleBillingOrder(id, providerRequestID, &durationMs)
+	return r.settleBillingOrder(id, providerRequestID, &durationMs, nil)
 }
 
-func (r *Repository) settleBillingOrder(id string, providerRequestID string, audioDurationMs *int64) error {
+// AutomaticVideoUsage contains measured output, never the reservation estimate.
+type AutomaticVideoUsage struct {
+	DurationMs    int64
+	FormulaTokens int64
+}
+
+func (u *AutomaticVideoUsage) settlementTokens(tx *gorm.DB, order model.BillingOrder) (*BillingUsage, string, error) {
+	usage, source, err := tokenSettlementUsage(tx, order)
+	if err == nil && u != nil && (usage == nil || usage.OutputTokens <= 0 || usage.InputTokens < 0 || usage.CachedTokens < 0) {
+		return nil, "", ErrBillingUsageUnavailable
+	}
+	return usage, source, err
+}
+
+func (r *Repository) SettleAutomaticVideoBillingOrder(id, providerRequestID string, usage AutomaticVideoUsage) error {
+	return r.settleBillingOrder(id, providerRequestID, &usage.DurationMs, &usage)
+}
+
+func (u *AutomaticVideoUsage) apply(tx *gorm.DB, order *model.BillingOrder) error {
+	if u == nil {
+		return nil
+	}
+	if order.Capability != "video" {
+		return ErrBillingStateConflict
+	}
+	updates := map[string]any{}
+	if order.BillingMode == "token" {
+		if order.ReferenceVideoCount > 0 && !order.ReferenceVideoBilled && u.FormulaTokens <= 0 && !zeroPricedTokenOrder(*order) {
+			return ErrBillingUsageUnavailable
+		}
+		order.VideoFormulaTokens = u.FormulaTokens
+		updates["video_formula_tokens"] = u.FormulaTokens
+	}
+	switch order.CostBillingMode {
+	case "token":
+		order.CostVideoFormulaTokens = u.FormulaTokens
+		updates["cost_video_formula_tokens"] = u.FormulaTokens
+	case "per_second":
+		order.CostQuantity = (u.DurationMs + 999) / 1000
+		if u.DurationMs > 0 && order.ReferenceVideoBilled {
+			order.CostQuantity += (order.ReferenceVideoMillis + 999) / 1000
+		}
+		updates["cost_quantity"] = order.CostQuantity
+	}
+	if len(updates) == 0 {
+		return nil
+	}
+	return tx.Model(&model.BillingOrder{}).Where("id = ?", order.ID).Updates(updates).Error
+}
+
+func (r *Repository) settleBillingOrder(id string, providerRequestID string, audioDurationMs *int64, video *AutomaticVideoUsage) error {
 	var observedUsage *BillingUsage
 	var observedUsageSource string
 	var observedActual int64
@@ -387,6 +437,9 @@ func (r *Repository) settleBillingOrder(id string, providerRequestID string, aud
 		}
 		if order.Status == model.BillingStatusRefunded {
 			return errors.New("billing order already refunded")
+		}
+		if err := video.apply(tx, &order); err != nil {
+			return err
 		}
 		defer func() {
 			if settleErr == nil {
@@ -407,7 +460,7 @@ func (r *Repository) settleBillingOrder(id string, providerRequestID string, aud
 			}
 		}
 		if order.BillingMode == "token" && !zeroPricedTokenOrder(order) {
-			usage, usageSource, err := tokenSettlementUsage(tx, order)
+			usage, usageSource, err := video.settlementTokens(tx, order)
 			if err != nil {
 				return err
 			}
@@ -462,7 +515,7 @@ func (r *Repository) settleBillingOrder(id string, providerRequestID string, aud
 				consumeNote = ruleNote
 			}
 			if usageSource == billingUsageSourceVideoFormula {
-				consumeNote = strings.TrimSpace("按提交时的视频 Token 公式快照结算；" + consumeNote)
+				consumeNote = joinLedgerNotes("按视频 Token 公式用量结算", consumeNote)
 			}
 			if err := tx.Create(&model.CreditLedgerEntry{ID: newRepositoryID(), UserID: order.UserID, AccountID: order.BillingAccountID, TeamID: order.TeamID, MembershipID: order.MembershipID, Type: model.CreditLedgerConsume,
 				AmountMicrocredits: -actual, AvailableDeltaMicrocredits: -settlement.Supplement.General, ReservedDeltaMicrocredits: -settlement.OrderReserved.General,
@@ -484,7 +537,7 @@ func (r *Repository) settleBillingOrder(id string, providerRequestID string, aud
 		quantity := order.Quantity
 		refund := int64(0)
 		supplement := int64(0)
-		// 音频始终按实测时长结算；视频处理任务（画质增强等）由调用方显式传入输出时长，
+		// 音频始终按实测时长结算；视频处理和自动时长任务由调用方显式传入输出时长，
 		// 普通视频生成仍传 nil，保持按请求时长一次扣定。
 		if order.BillingMode == "per_second" && (order.Capability == "audio" || (order.Capability == "video" && audioDurationMs != nil)) {
 			mediaLabel := "音频"
@@ -633,6 +686,14 @@ func audioBillingAmount(unitPrice int64, quantity int64, multiplierBPS int64) (i
 // The conditional refunded -> settled update keeps concurrent/repeated manual
 // recovery requests idempotent.
 func (r *Repository) RestoreRefundedBillingOrder(id string, providerRequestID string) error {
+	return r.restoreRefundedBillingOrder(id, providerRequestID, nil)
+}
+
+func (r *Repository) RestoreRefundedAutomaticVideoBillingOrder(id, providerRequestID string, usage AutomaticVideoUsage) error {
+	return r.restoreRefundedBillingOrder(id, providerRequestID, &usage)
+}
+
+func (r *Repository) restoreRefundedBillingOrder(id, providerRequestID string, video *AutomaticVideoUsage) error {
 	return r.db.Transaction(func(tx *gorm.DB) error {
 		if err := lockSQLiteBillingWrite(tx); err != nil {
 			return err
@@ -650,6 +711,9 @@ func (r *Repository) RestoreRefundedBillingOrder(id string, providerRequestID st
 		if order.TeamID != "" {
 			return errors.New("团队订单已退款，恢复作品不能自动重新扣款，请人工核对")
 		}
+		if err := video.apply(tx, &order); err != nil {
+			return err
+		}
 		if order.BillingMode != "token" {
 			if err := validateBillingChargeLimit(order, order.AmountMicrocredits); err != nil {
 				return err
@@ -657,6 +721,24 @@ func (r *Repository) RestoreRefundedBillingOrder(id string, providerRequestID st
 		}
 
 		actual := order.AmountMicrocredits
+		quantity := order.Quantity
+		if video != nil && order.BillingMode == "per_second" {
+			if video.DurationMs <= 0 {
+				return ErrBillingUsageUnavailable
+			}
+			quantity = (video.DurationMs + 999) / 1000
+			if order.ReferenceVideoBilled {
+				quantity += (order.ReferenceVideoMillis + 999) / 1000
+			}
+			var err error
+			actual, err = audioBillingAmount(order.UnitPriceMicrocredits, quantity, order.MultiplierBasisPoints)
+			if err != nil {
+				return err
+			}
+			if billingChargeLimitApplies(order) && actual > order.ChargeLimitMicrocredits {
+				return errors.New("视频实际费用超过本次授权上限，需人工核对")
+			}
+		}
 		var usage *BillingUsage
 		if order.BillingMode == imagebilling.Mode {
 			var err error
@@ -675,7 +757,7 @@ func (r *Repository) RestoreRefundedBillingOrder(id string, providerRequestID st
 				actual = 0
 			} else {
 				var err error
-				usage, usageSource, err = tokenSettlementUsage(tx, order)
+				usage, usageSource, err = video.settlementTokens(tx, order)
 				if err != nil {
 					return err
 				}
@@ -701,6 +783,7 @@ func (r *Repository) RestoreRefundedBillingOrder(id string, providerRequestID st
 		now := time.Now()
 		orderUpdates := map[string]any{
 			"status":                       model.BillingStatusSettled,
+			"quantity":                     quantity,
 			"actual_amount_microcredits":   actual,
 			"uncapped_amount_microcredits": uncappedActual,
 			"refunded_amount_microcredits": max(order.AmountMicrocredits-actual, int64(0)),
@@ -735,7 +818,7 @@ func (r *Repository) RestoreRefundedBillingOrder(id string, providerRequestID st
 
 		consumeNote := "人工查询确认上游成功，退款订单重新扣费"
 		if usageSource == billingUsageSourceVideoFormula {
-			consumeNote += "；按提交时的视频 Token 公式快照结算"
+			consumeNote += "；按视频 Token 公式用量结算"
 		}
 		if chargeCapped {
 			consumeNote += "；已按本轮 Agent 硬上限结算"

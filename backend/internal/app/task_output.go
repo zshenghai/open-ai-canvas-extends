@@ -365,6 +365,11 @@ func publicTaskInputJSON(raw string) string {
 			public[key] = value
 		}
 	}
+	config, _ := input["config"].(map[string]any)
+	if midCloudAutomaticSeconds(config) > 0 || input["automaticVideoDuration"] == true {
+		// 任务完成后移除供应配置，结算仍需区分自动与固定时长。
+		public["automaticVideoDuration"] = true
+	}
 	if len(public) == 0 {
 		return ""
 	}
@@ -450,9 +455,11 @@ func publicWorkbenchParameters(kind string, snapshot, input map[string]any) map[
 		}
 		return result
 	}
-	if value, ok := workbenchInteger(parameters["seconds"], 3600); ok {
+	if midCloudAutomaticSeconds(config) > 0 {
+		result["seconds"] = -1
+	} else if value, ok := workbenchDuration(parameters["seconds"]); ok {
 		result["seconds"] = value
-	} else if value, ok := workbenchInteger(config["videoSeconds"], 3600); ok {
+	} else if value, ok := workbenchDuration(config["videoSeconds"]); ok {
 		result["seconds"] = value
 	}
 	copyWorkbenchTextParameter(result, "ratio", firstWorkbenchValue(parameters["ratio"], config["size"]))
@@ -464,6 +471,13 @@ func publicWorkbenchParameters(kind string, snapshot, input map[string]any) map[
 		result["watermark"] = value
 	}
 	return result
+}
+
+func workbenchDuration(raw any) (int, bool) {
+	if normalizedScalar(raw) == "-1" {
+		return -1, true
+	}
+	return workbenchInteger(raw, 3600)
 }
 
 func firstWorkbenchValue(values ...any) any {

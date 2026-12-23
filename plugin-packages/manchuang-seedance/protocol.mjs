@@ -9,7 +9,7 @@ export function manchuangSeedanceSpec({ ref, omit, coalesce, map, filter, eq, gt
   const roles = (...allowed) => ({ $in: [ref("item.role"), allowed] });
 
   return {
-    id: "manchuang-seedance", providerId: "manchuang-seedance", version: "1.1.0",
+    id: "manchuang-seedance", providerId: "manchuang-seedance", version: "1.1.1",
     name: "漫创 Seedance", vendor: "漫创 AI", capability: "video",
     baseUrl: "https://api.manchuangai.com", auth: bearer, requiresPublicMediaUrls: true,
     description: "通过漫创视频接口生成视频。模型 ID 和输出规格由渠道管理员配置。",

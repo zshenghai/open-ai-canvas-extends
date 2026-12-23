@@ -545,6 +545,11 @@ func findTaskOutputResource(value any, mediaType string) (string, string) {
 			}
 		}
 	case map[string]any:
+		if video, ok := item["video"]; ok && mediaType == "video" {
+			if id, kind := findTaskOutputResource(video, mediaType); id != "" {
+				return id, kind
+			}
+		}
 		for _, key := range []string{"resourceId", "storageKey", "url", "dataUrl", "resultUrl", "outputUrl"} {
 			if raw, ok := item[key].(string); ok {
 				text := strings.TrimSpace(raw)
@@ -556,7 +561,10 @@ func findTaskOutputResource(value any, mediaType string) (string, string) {
 				}
 			}
 		}
-		for _, child := range item {
+		for key, child := range item {
+			if key == "lastFrame" {
+				continue
+			}
 			if id, kind := findTaskOutputResource(child, mediaType); id != "" {
 				return id, kind
 			}

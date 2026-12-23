@@ -299,7 +299,8 @@ func normalizeTaskParameters(kind string, params map[string]any) (map[string]any
 			if key == "seconds" {
 				max = 3600
 			}
-			if !ok || number < 1 || number > max {
+			automatic := key == "seconds" && number == -1
+			if !ok || (number < 1 && !automatic) || number > max {
 				return nil, kernel.BadAuthRequest("生成参数数值无效: " + key)
 			}
 			normalized[key] = number

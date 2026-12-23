@@ -39,7 +39,7 @@ func snapshotCreditCost(order *model.BillingOrder, tier *model.ChannelModelPrice
 	if tier.BillingMode == "per_second" {
 		order.CostQuantity = quantity
 	}
-	if tier.BillingMode == "token" && estimate.Video != nil {
+	if tier.BillingMode == "token" && estimate.Video != nil && !estimate.Video.Automatic {
 		order.CostVideoFormulaTokens = estimate.Video.FormulaTokens
 	}
 	// 参考视频按带参考视频价格计费的订单，成本也换成带参考视频成本价；按秒数量与售价一致，
@@ -68,6 +68,9 @@ func billingCreditCost(order model.BillingOrder) (*int64, error) {
 	case imagebilling.Mode:
 		amount, err = imagebilling.Amount(cost.ImagePricing, order.ImageUsage, 10_000)
 	case "fixed_request", "per_second":
+		if order.CostBillingMode == "per_second" && order.CostQuantity <= 0 {
+			return nil, nil
+		}
 		amount, err = creditAmount(cost.UnitPriceMicrocredits, order.CostQuantity, 10_000)
 	case "token":
 		input, output, cached, cacheWrite := order.InputTokens, order.OutputTokens, order.CachedTokens, order.CacheWriteTokens

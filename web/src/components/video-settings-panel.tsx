@@ -250,7 +250,8 @@ export function videoSizeLabel(value: string) {
 }
 
 export function videoSecondsLabel(value: string) {
-    return `${normalizeVideoDuration(value)}s`;
+    const seconds = normalizeVideoDuration(value);
+    return seconds === "-1" ? "自动" : `${seconds}s`;
 }
 
 export function normalizeVideoSizeValue(value: string) {
@@ -329,28 +330,43 @@ function DurationInput({ value, min, max, theme, onChange }: { value: number; mi
 }
 
 function VideoDurationControl({ profile, value, theme, disabled, onChange }: { profile: VideoCapabilityConfig; value: number; theme: CanvasTheme; disabled?: (value: number) => boolean; onChange: (value: number) => void }) {
+    const automatic = profile.duration.automatic ? (
+        <OptionPill selected={value === -1} disabled={disabled?.(-1)} theme={theme} onClick={() => onChange(-1)}>
+            自动
+        </OptionPill>
+    ) : null;
     if (profile.duration.selection === "range") {
         const min = profile.duration.min || VIDEO_DURATION_MIN;
         const max = Math.max(min, profile.duration.max || min);
         const step = Math.max(1, profile.duration.step || 1);
-        const normalized = normalizeDurationValue(value, profile.duration.default, min, max, step);
+        const normalized = normalizeDurationValue(value === -1 ? profile.duration.default : value, profile.duration.default, min, max, step);
         return (
-            <DurationRangeControl
-                value={normalized}
-                min={min}
-                max={max}
-                step={step}
-                theme={theme}
-                onChange={(next) => {
-                    if (!disabled?.(next)) onChange(next);
-                }}
-            />
+            <div className="space-y-2">
+                {automatic}
+                {value === -1 && automatic ? (
+                    <OptionPill selected={false} disabled={disabled?.(normalized)} theme={theme} onClick={() => onChange(normalized)}>
+                        {normalized}s
+                    </OptionPill>
+                ) : (
+                    <DurationRangeControl
+                        value={normalized}
+                        min={min}
+                        max={max}
+                        step={step}
+                        theme={theme}
+                        onChange={(next) => {
+                            if (!disabled?.(next)) onChange(next);
+                        }}
+                    />
+                )}
+            </div>
         );
     }
 
     const options = videoDurationOptions(profile);
     return (
-        <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${Math.min(options.length, 4)}, minmax(0, 1fr))` }}>
+        <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${Math.min(options.length + (automatic ? 1 : 0), 4)}, minmax(0, 1fr))` }}>
+            {automatic}
             {options.map((option) => (
                 <OptionPill key={option} selected={normalizedNumber(value) === option} disabled={disabled?.(option)} theme={theme} onClick={() => onChange(option)}>
                     {option}s

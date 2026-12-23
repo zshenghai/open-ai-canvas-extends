@@ -117,7 +117,14 @@ func TestMidCloudSeedanceValidation(t *testing.T) {
 }
 
 func TestMidCloudSeedanceResponses(t *testing.T) {
-	adapter := officialPackageAdapter(t, midCloudSeedance+".yingce-plugin", midCloudSeedance)
+	for _, id := range []string{midCloudSeedance, midCloudSeedance25} {
+		t.Run(id, func(t *testing.T) { checkMidCloudSeedanceResponses(t, id) })
+	}
+}
+
+func checkMidCloudSeedanceResponses(t *testing.T, id string) {
+	t.Helper()
+	adapter := officialPackageAdapter(t, id+".yingce-plugin", id)
 	created, err := adapter.ParseCreate(t.Context(), []byte(`{"id":"task_123","upstream_task_id":"cgt_internal"}`))
 	if err != nil || created.TaskID != "task_123" || created.Status != StatusPending {
 		t.Fatalf("create: %#v, %v", created, err)

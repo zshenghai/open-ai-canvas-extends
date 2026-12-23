@@ -86,8 +86,8 @@
   "apiVersion": "yingce.plugin/v2",
   "id": "manchuang-seedance",
   "name": "漫创 Seedance",
-  "version": "1.1.0",
-  "author": "漫创 AI / 影策",
+  "version": "1.1.1",
+  "author": "漫创 AI / 中云",
   "description": "通过漫创视频接口生成视频。模型 ID 和输出规格由渠道管理员配置。",
   "documentation": "<当前插件的完整 documentation，由 README.md 与 docs/interface.md 拼接而成；为避免 JSON 递归，此处不重复展开正文。>",
   "permissions": [

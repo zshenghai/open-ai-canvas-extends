@@ -294,6 +294,11 @@ func (s *Service) settleRecoveredBilling(task *model.Task, providerRequestID str
 		return nil
 	}
 	if order.Status == model.BillingStatusRefunded {
+		if order.Capability == "video" {
+			if handled, err := s.settleMidCloudAutomaticBilling(*task, order, providerRequestID); handled || err != nil {
+				return err
+			}
+		}
 		return billing.RestoreRefundedBilling(task.BillingOrderID, providerRequestID)
 	}
 	if handled, err := s.settleVideoProcessingBilling(*task, providerRequestID); handled || err != nil {

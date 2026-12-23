@@ -98,8 +98,8 @@
   "apiVersion": "yingce.plugin/v2",
   "id": "video-order-v1",
   "name": "MILI",
-  "version": "1.0.1",
-  "author": "社区 / 影策",
+  "version": "1.0.2",
+  "author": "社区 / 中云",
   "description": "按订单提交视频生成请求，查询回执、跟踪任务并下载成片。",
   "documentation": "<当前插件的完整 documentation，由 README.md 与 docs/interface.md 拼接而成；为避免 JSON 递归，此处不重复展开正文。>",
   "permissions": [

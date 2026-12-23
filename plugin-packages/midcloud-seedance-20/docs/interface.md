@@ -57,8 +57,8 @@
   "apiVersion": "yingce.plugin/v2",
   "id": "midcloud-seedance-20",
   "name": "MidCloud 中转 Seedance 2.0 视频生成",
-  "version": "1.0.0",
-  "author": "影策",
+  "version": "1.0.1",
+  "author": "中云",
   "description": "通过 MidCloud 方舟兼容接口创建和轮询 Seedance 2.0 标准版、Fast、Mini 视频任务。渠道地址填写 MidCloud 根域名，插件自动添加 /doubao。",
   "permissions": [
     "generation.run",

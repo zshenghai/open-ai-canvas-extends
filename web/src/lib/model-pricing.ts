@@ -104,6 +104,7 @@ export function modelQuoteDescription(quote: LogicalModelQuote) {
     const amount = (quote.amountMicrocredits / 1_000_000).toLocaleString("zh-CN", { maximumFractionDigits: 6 });
     if (quote.billingMode === "image_usage") return `最多冻结 ${amount} 积分；输入 ${quote.imageUsage?.inputImages ?? 0} 张，最多输出 ${quote.imageUsage?.maxOutputImages ?? quote.quantity} 张（含底图）；完成后按实际输入张数及每张输出像素结算，退回差额`;
     const descriptions = [`${quote.estimated ? "预计" : "本次"}消耗 ${amount} 积分`];
+    if (quote.automaticVideoSeconds) descriptions.push(`自动时长按 ${quote.automaticVideoSeconds} 秒预留，完成后按实际用量结算`);
     const breakdown = referenceVideoQuoteBreakdown(quote.referenceVideo);
     if (breakdown) descriptions.push(breakdown);
     const estimate = quote.videoTokenEstimate;
@@ -113,7 +114,13 @@ export function modelQuoteDescription(quote: LogicalModelQuote) {
         if (estimate.dimensionsEstimated) descriptions.push("实际画幅尚未确定，尺寸按当前参数估算");
     }
     if (quote.billingMode === "token")
-        descriptions.push(estimate ? "预估金额并非费用上限，成功任务优先按有效的实际用量结算；未返回用量时按火山引擎公式结算，额外预留不计入公式结算，可能补扣或退回差额" : "预估金额并非费用上限，最终以成功任务返回的实际用量结算，可能补扣或退回差额");
+        descriptions.push(
+            quote.automaticVideoSeconds
+                ? "优先使用有效的上游用量，公式所需信息齐全时可按成片计算，缺少依据时待核对"
+                : estimate
+                  ? "预估金额并非费用上限，成功任务优先按有效的实际用量结算；未返回用量时按火山引擎公式结算，额外预留不计入公式结算，可能补扣或退回差额"
+                  : "预估金额并非费用上限，最终以成功任务返回的实际用量结算，可能补扣或退回差额",
+        );
     return descriptions.join("；");
 }
 
@@ -201,6 +208,7 @@ export function referenceVideoQuoteBreakdown(reference: LogicalModelQuote["refer
 }
 
 function creditAmount(billingMode: "fixed_request" | "per_second", unitPriceMicrocredits: number, count?: string | number, seconds?: string | number) {
+    if (billingMode === "per_second" && Number(seconds) === -1) return null;
     const quantity = billingMode === "per_second" ? Math.max(1, Math.floor(Math.abs(Number(seconds)) || 1)) : Math.max(1, Math.floor(Math.abs(Number(count)) || 1));
     return (unitPriceMicrocredits / 1_000_000) * quantity;
 }

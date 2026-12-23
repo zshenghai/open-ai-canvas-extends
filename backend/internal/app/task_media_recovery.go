@@ -21,6 +21,7 @@ import (
 type mediaCheckpoint struct {
 	Mode           string                `json:"mode"`
 	Items          []mediaCheckpointItem `json:"items"`
+	Usage          map[string]any        `json:"usage,omitempty"`
 	StartedAt      time.Time             `json:"startedAt"`
 	Attempts       int                   `json:"attempts"`
 	ManualAttempts int                   `json:"manualAttempts"`
@@ -110,7 +111,7 @@ func (s *Service) saveMediaCheckpoint(task *model.Task, checkpoint *mediaCheckpo
 	return s.repo.SaveTaskMediaCheckpoint(task, encoded, stage)
 }
 
-func recoverProtocolMedia(ctx context.Context, config providerConfig, mode string, references []protocol.MediaReference) (map[string]interface{}, bool, error) {
+func recoverProtocolMedia(ctx context.Context, config providerConfig, mode string, references []protocol.MediaReference, usage map[string]any) (map[string]interface{}, bool, error) {
 	metadata, ok := ctx.Value(providerAnalyticsKey{}).(providerAnalyticsContext)
 	if !ok || metadata.Service == nil || metadata.TaskID == "" {
 		return nil, false, nil
@@ -134,11 +135,17 @@ func recoverProtocolMedia(ctx context.Context, config providerConfig, mode strin
 		return result, true, err
 	}
 	checkpoint := &mediaCheckpoint{Mode: mode, StartedAt: time.Now()}
+	if mode == "video" || mode == "image" {
+		checkpoint.Usage = usage
+	}
 	for _, reference := range references {
 		if len(reference.URL) > 16_384 {
 			return nil, true, &mediaRecoveryError{stage: "checkpoint", cause: errors.New("上游媒体地址过长")}
 		}
 		item := mediaCheckpointItem{Reference: protocol.MediaReference{URL: reference.URL, MIMEType: reference.MIMEType, Name: reference.Name, Order: reference.Order, Metadata: reference.Metadata}}
+		if isVideoLastFrame(mode, reference) {
+			item.Reference.Kind, item.Reference.Role = reference.Kind, reference.Role
+		}
 		// Inline bytes are staged, never stored as a large base64 DB checkpoint.
 		if reference.DataURL != "" {
 			mimeType, data, decodeErr := decodeProviderDataURL(reference.DataURL)
@@ -149,7 +156,7 @@ func recoverProtocolMedia(ctx context.Context, config providerConfig, mode strin
 			if policyErr != nil {
 				return nil, true, &mediaRecoveryError{stage: "checkpoint", cause: policyErr}
 			}
-			if int64(len(data)) > min(megabytes(policy.Resource.GeneratedFileMB), mediaStagingBudget) || !strings.HasPrefix(mimeType, mode+"/") {
+			if int64(len(data)) > min(megabytes(policy.Resource.GeneratedFileMB), mediaStagingBudget) || !strings.HasPrefix(mimeType, resultMediaKind(mode, item.Reference)+"/") {
 				return nil, true, &mediaRecoveryError{stage: "checkpoint", cause: errors.New("生成文件类型或大小不符合限制")}
 			}
 			item.TempName, err = s.stageInlineMedia(data)
@@ -202,8 +209,11 @@ func (s *Service) materializeTaskMedia(ctx context.Context, task *model.Task, co
 		return nil, &mediaRecoveryError{stage: "register", cause: err}
 	}
 	items := make([]interface{}, 0, len(checkpoint.Items))
+	references := make([]protocol.MediaReference, 0, len(checkpoint.Items))
 	for index := range checkpoint.Items {
 		item := &checkpoint.Items[index]
+		kind := resultMediaKind(checkpoint.Mode, item.Reference)
+		references = append(references, item.Reference)
 		if err := ctx.Err(); err != nil {
 			return nil, &mediaRecoveryError{stage: task.MediaStage, retryable: true, cause: err}
 		}
@@ -225,7 +235,7 @@ func (s *Service) materializeTaskMedia(ctx context.Context, task *model.Task, co
 				if err != nil {
 					return nil, &mediaRecoveryError{stage: "download", cause: err}
 				}
-				item.TempName, item.MIMEType, err = s.downloadTaskMedia(ctx, config, item.Reference.URL, checkpoint.Mode)
+				item.TempName, item.MIMEType, err = s.downloadTaskMedia(ctx, config, item.Reference.URL, kind)
 				if err != nil {
 					return nil, &mediaRecoveryError{stage: "download", retryable: retryableMediaRecovery(err), cause: err}
 				}
@@ -247,7 +257,7 @@ func (s *Service) materializeTaskMedia(ctx context.Context, task *model.Task, co
 			}
 			started := time.Now()
 			var fallbackCause error
-			resource, fallbackCause, err = s.storeTaskMediaFile(task, index, path, item.MIMEType, checkpoint.Mode, resource)
+			resource, fallbackCause, err = s.storeTaskMediaFile(task, index, path, item.MIMEType, kind, resource)
 			if fallbackCause != nil {
 				// 直传失败已由本地兜底接住：分别记录失败的上传和成功的兜底保存。
 				s.logMediaStage(*task, stage, started, fallbackCause)
@@ -282,15 +292,12 @@ func (s *Service) materializeTaskMedia(ctx context.Context, task *model.Task, co
 		}
 		items = append(items, output)
 	}
-	result = map[string]interface{}{"mode": checkpoint.Mode}
-	if checkpoint.Mode == "image" {
-		result["images"] = items
-	} else if checkpoint.Mode == "audio" {
+	result = protocolMediaOutput(checkpoint.Mode, items, references)
+	if checkpoint.Mode == "audio" {
 		result["audios"] = items
-		// Keep the legacy singular field for clients that render one audio result.
-		result["audio"] = items[0]
-	} else {
-		result[checkpoint.Mode] = items[0]
+	}
+	if len(checkpoint.Usage) > 0 {
+		result["usage"] = checkpoint.Usage
 	}
 	return result, nil
 }

@@ -10,13 +10,14 @@ import (
 // LogicalModelQuote 是创作端当前参数命中的实际供应线路报价。
 // Token 视频在上游返回真实 usage 前只能预估，创建任务仍以账务预留逻辑为准。
 type LogicalModelQuote struct {
-	ImageUsage         *ImageQuote         `json:"imageUsage,omitempty"`
-	LogicalModelID     string              `json:"logicalModelId"`
-	BillingMode        string              `json:"billingMode"`
-	Quantity           int64               `json:"quantity"`
-	AmountMicrocredits int64               `json:"amountMicrocredits"`
-	Estimated          bool                `json:"estimated"`
-	VideoTokenEstimate *VideoTokenEstimate `json:"videoTokenEstimate,omitempty"`
+	ImageUsage            *ImageQuote         `json:"imageUsage,omitempty"`
+	LogicalModelID        string              `json:"logicalModelId"`
+	BillingMode           string              `json:"billingMode"`
+	Quantity              int64               `json:"quantity"`
+	AmountMicrocredits    int64               `json:"amountMicrocredits"`
+	Estimated             bool                `json:"estimated"`
+	AutomaticVideoSeconds int64               `json:"automaticVideoSeconds,omitempty"`
+	VideoTokenEstimate    *VideoTokenEstimate `json:"videoTokenEstimate,omitempty"`
 	// ReferenceVideo 仅在视频请求挂了参考视频时返回。
 	ReferenceVideo *QuoteReferenceVideo `json:"referenceVideo,omitempty"`
 }
@@ -128,6 +129,9 @@ func quoteReferenceVideo(order *model.BillingOrder, estimate tokenBillingEstimat
 
 func quoteFromOrder(logicalModelID string, order *model.BillingOrder, estimate tokenBillingEstimate) *LogicalModelQuote {
 	quote := &LogicalModelQuote{LogicalModelID: logicalModelID, BillingMode: order.BillingMode, Quantity: order.Quantity, AmountMicrocredits: order.AmountMicrocredits, Estimated: order.BillingMode == "token"}
+	if order.Capability == "video" && (order.BillingMode == "per_second" || order.BillingMode == "token") && estimate.AutomaticVideoSeconds > 0 {
+		quote.Estimated, quote.AutomaticVideoSeconds = true, estimate.AutomaticVideoSeconds
+	}
 	if order.BillingMode == "image_usage" {
 		quote.Estimated = true
 		quote.ImageUsage = &ImageQuote{InputImages: order.ImageInputImages, MaxOutputImages: order.ImageMaxOutputImages}
@@ -169,8 +173,9 @@ func (s *Service) QuoteLogicalModel(userID string, logicalModelID string, intent
 	if routed.PriceTier != nil {
 		providerModelKey = firstNonEmpty(routed.PriceTier.ProviderModelKey, providerModelKey)
 	}
-	input["config"].(map[string]any)["providerModelKey"] = providerModelKey
 	config, _ := input["config"].(map[string]any)
+	config["providerModelKey"] = providerModelKey
+	config["interfaceType"] = string(routed.ChannelModel.Protocol)
 	quantity := requestedBillingQuantity(capability, config)
 	if capability != "video" && capability != "audio" {
 		quantity = 1
@@ -243,7 +248,7 @@ func (s *Service) QuoteLogicalModel(userID string, logicalModelID string, intent
 		BillingMode:        routed.LogicalModel.BillingMode,
 		Quantity:           quantity,
 		AmountMicrocredits: amount,
-		Estimated:          routed.LogicalModel.BillingMode == "token",
+		Estimated:          routed.LogicalModel.BillingMode == "token" || (routed.LogicalModel.BillingMode == "per_second" && midCloudAutomaticSeconds(config) > 0),
 	}
 	if routed.LogicalModel.BillingMode == imagebilling.Mode {
 		imageInputs, imageOutputs, imageErr := imageBillingReservation(resolvedIntent)
@@ -253,8 +258,11 @@ func (s *Service) QuoteLogicalModel(userID string, logicalModelID string, intent
 		quote.Estimated = true
 		quote.ImageUsage = &ImageQuote{InputImages: imageInputs, MaxOutputImages: imageOutputs}
 	}
-	if quote.Estimated && capability == "video" {
+	if quote.BillingMode == "token" && capability == "video" {
 		quote.VideoTokenEstimate = tokenEstimate.Video
+	}
+	if quote.Estimated && (quote.BillingMode == "per_second" || quote.BillingMode == "token") {
+		quote.AutomaticVideoSeconds = tokenEstimate.AutomaticVideoSeconds
 	}
 	return quote, nil
 }

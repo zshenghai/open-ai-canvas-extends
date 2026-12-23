@@ -4,7 +4,7 @@
 
 ## HaryAI 视频（Seedance）
 
-- Provider ID：`haryai-video`（影策里显示为「HaryAI 视频（Seedance）」）。
+- Provider ID：`haryai-video`（中云里显示为「HaryAI 视频（Seedance）」）。
 - 能力：`video`。
 - 默认 Base URL：`https://api.haryai.com`。
 - 鉴权：`Authorization: Bearer <HaryAI API Key>`。
@@ -97,7 +97,7 @@
 
 ## HaryAI 视频（HappyWan）
 
-- Provider ID：`haryai-happywan`（影策里显示为「HaryAI 视频（HappyWan）」）。
+- Provider ID：`haryai-happywan`（中云里显示为「HaryAI 视频（HappyWan）」）。
 - 能力：`video`。
 - 默认 Base URL：`https://api.haryai.com`。
 - 鉴权：`Authorization: Bearer <HaryAI API Key>`。
@@ -106,10 +106,10 @@
 
 请求和响应沿用阿里云百炼 HappyWan 官方插件（`dashscope-happywan-video`），区别如下：
 
-- 参考素材不要求公网 URL，影策本地的素材随请求内嵌发送。
+- 参考素材不要求公网 URL，中云本地的素材随请求内嵌发送。
 - 模型名只有 `happywan`。
 - 提示词必填，带参考素材时也一样。
-- 没有指定 `reference_task_type` 时，按影策的视频编辑模式选择：视频续写是 `extend`；局部修改、元素替换、运镜调整和风格迁移是 `edit`；其他是 `auto`。`edit` 和 `extend` 的画幅固定为 `adaptive`，`edit` 的时长固定为 `-1`（跟随输入视频）。
+- 没有指定 `reference_task_type` 时，按中云的视频编辑模式选择：视频续写是 `extend`；局部修改、元素替换、运镜调整和风格迁移是 `edit`；其他是 `auto`。`edit` 和 `extend` 的画幅固定为 `adaptive`，`edit` 的时长固定为 `-1`（跟随输入视频）。
 
 ### 统一字段映射
 
@@ -141,9 +141,9 @@
   "apiVersion": "yingce.plugin/v2",
   "id": "haryai",
   "name": "HaryAI",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "author": "HaryAI",
-  "description": "通过 HaryAI 网关生成 Seedance 和 HappyWan 视频。参考素材以内嵌数据发送，不需要影策服务器能被公网访问。同一渠道里的对话和图片模型使用影策自带的 OpenAI 协议。",
+  "description": "通过 HaryAI 网关生成 Seedance 和 HappyWan 视频。参考素材以内嵌数据发送，不需要中云服务器能被公网访问。同一渠道里的对话和图片模型使用中云自带的 OpenAI 协议。",
   "permissions": [
     "generation.run",
     "media.read"

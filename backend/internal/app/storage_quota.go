@@ -158,6 +158,14 @@ func (s *Service) saveTaskCompletionWithinStorageQuota(task *model.Task, resultJ
 	completed.ResultJSON = string(resultJSON)
 	completed.InputJSON = publicInputJSON
 	completed.CompletedAt = ptr(time.Now())
+	if register == nil && task.MediaRecoveryJSON == "" && task.Status == model.TaskStatusFailed && capabilityFromTaskType(task.Type) == "video" {
+		if media := storedVideoWithLastFrame(resultJSON); media != nil {
+			register = func(repo *repository.Repository) error {
+				writer := &Service{repo: repo, dataDir: s.dataDir}
+				return writer.registerStoredMediaAssets(completed, media)
+			}
+		}
+	}
 	visualImage := strings.Contains(task.InputJSON, "project_asset_image")
 	if register == nil && (task.MediaRecoveryJSON != "" || visualImage) {
 		completed.MediaStage = "completed"

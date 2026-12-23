@@ -248,10 +248,15 @@ func (c *taskTerminalCoordinator) handleSuccessWithSettlement(task *model.Task, 
 		}
 	}
 	settleBilling := func() error {
-		// 视频处理（画质增强等）按秒订单按实际输出时长结算；拿不到时长时返回错误进入待核对。
-		if processing, ok := c.outputs.(videoProcessingTaskSettlement); ok && completedTask != nil && capabilityFromTaskType(task.Type) == "video" {
-			if handled, err := processing.settleVideoProcessingBilling(*completedTask, ""); handled || err != nil {
-				return err
+		// 视频处理和自动时长生成可能需要真实输出用量。
+		if processing, ok := c.outputs.(videoProcessingTaskSettlement); ok && capabilityFromTaskType(task.Type) == "video" {
+			if completedTask == nil && task.BillingOrderID != "" {
+				return errors.New("任务成功后无法读取视频产物")
+			}
+			if completedTask != nil {
+				if handled, err := processing.settleVideoProcessingBilling(*completedTask, ""); handled || err != nil {
+					return err
+				}
 			}
 		}
 		if audioBilling, ok := c.billing.(audioDurationTaskBilling); ok && capabilityFromTaskType(task.Type) == "audio" {

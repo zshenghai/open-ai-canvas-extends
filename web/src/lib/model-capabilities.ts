@@ -132,6 +132,7 @@ export type VideoCapabilityConfig = {
         maxTotalAudioDurationSeconds?: number;
     };
     duration: {
+        automatic?: boolean;
         selection: "range" | "enum";
         min?: number;
         max?: number;
@@ -665,7 +666,14 @@ export function modelCapabilityConfigFor(
     if (!cost?.capabilityConfig) return fallback;
     const capabilityConfig = normalizeModelCapabilityConfig(cost.capabilityConfig);
     const text = capabilityConfig.text ? { ...fallback.text!, ...capabilityConfig.text, references: { ...fallback.text!.references, ...capabilityConfig.text.references } } : fallback.text;
-    const video = capabilityConfig.video ? { ...fallback.video!, ...capabilityConfig.video, references: { ...fallback.video!.references, ...capabilityConfig.video.references } } : fallback.video;
+    const video = capabilityConfig.video
+        ? {
+              ...fallback.video!,
+              ...capabilityConfig.video,
+              duration: { ...fallback.video!.duration, ...capabilityConfig.video.duration, automatic: capabilityConfig.video.duration?.automatic ?? fallback.video!.duration.automatic },
+              references: { ...fallback.video!.references, ...capabilityConfig.video.references },
+          }
+        : fallback.video;
     const configuredImage = capabilityConfig.image;
     const configuredImageProfile = configuredImage
         ? (() => {
@@ -776,7 +784,8 @@ export function imageSizeRequest(profile: ImageCapabilityConfig, value?: string)
 }
 
 export function normalizeVideoValue(profile: VideoCapabilityConfig, value: { seconds?: string; ratio?: string; resolution?: string }) {
-    const duration = profile.duration.selection === "enum" ? ((profile.duration.values || []).includes(Number(value.seconds)) ? Number(value.seconds) : profile.duration.default) : normalizeRangeDuration(profile, Number(value.seconds));
+    const seconds = Number(value.seconds);
+    const duration = videoDurationAllowed(profile, seconds) ? seconds : seconds === -1 || profile.duration.selection === "enum" ? profile.duration.default : normalizeRangeDuration(profile, seconds);
     const ratio = resolveVideoRatioValue(profile, value.ratio);
     // 前端状态历史上保存过 `720`，而能力配置和供应商通常使用 `720p`；统一按能力中的原始值返回，避免被误判为不支持。
     const resolution = resolveVideoResolutionValue(profile, value.resolution);
@@ -840,6 +849,7 @@ export function referenceMediaLimitError(kind: "video" | "audio", references: Vi
 }
 
 export function videoDurationAllowed(profile: VideoCapabilityConfig, value: number) {
+    if (value === -1) return profile.durationSupported !== false && profile.duration.automatic === true;
     if (profile.duration.selection === "enum") return (profile.duration.values || []).includes(value);
     const min = profile.duration.min || 1;
     const max = profile.duration.max || min;

@@ -19,7 +19,7 @@ export function videoOrderSpec({ ref, omit, coalesce, map, filter, eq, gt, gte, 
   const matchingUrls = filter(media, "other", eq(ref("other.url"), ref("item.url")));
 
   return {
-    id: "video-order-v1", providerId: "video-order-v1", version: "1.0.1",
+    id: "video-order-v1", providerId: "video-order-v1", version: "1.0.2",
     name: "MILI", vendor: "社区", capability: "video",
     auth: bearer, requiresPublicMediaUrls: true, idempotentCreate: true,
     description: "按订单提交视频生成请求，查询回执、跟踪任务并下载成片。",

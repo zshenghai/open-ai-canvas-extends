@@ -25,6 +25,9 @@ func parseProtocolPoll(ctx context.Context, poll protocol.PollContext, body []by
 		return state, err
 	}
 	state, err := parse(original.ParsePoll)
+	if err == nil && state.Status == protocol.StatusSucceeded {
+		attachMidCloudDuration(poll.Request.InterfaceType, body, state.Result)
+	}
 	if err != nil || videoResultParser == nil || state.Status != protocol.StatusSucceeded || protocolResultReady("video", state.Result, original) {
 		return state, err
 	}
@@ -84,10 +87,12 @@ func finishProtocolResult(ctx context.Context, config providerConfig, mode strin
 	if len(references) == 0 {
 		return nil, errors.New("声明式协议已完成但没有返回媒体地址")
 	}
-	if output, handled, err := recoverProtocolMedia(ctx, config, mode, references); handled {
-		if err == nil {
-			attachProtocolUsage(output, mode, result)
+	if mode == "video" && isMidCloudSeedance(config.InterfaceType) {
+		if frame, ok := midCloudLastFrame(result.Images); ok {
+			references = append(append([]protocol.MediaReference(nil), references...), frame)
 		}
+	}
+	if output, handled, err := recoverProtocolMedia(ctx, config, mode, references, result.Usage); handled {
 		return output, err
 	}
 	items := make([]interface{}, 0, len(references))
@@ -105,6 +110,9 @@ func finishProtocolResult(ctx context.Context, config providerConfig, mode strin
 		if err != nil {
 			return nil, err
 		}
+		if isVideoLastFrame(mode, reference) && !strings.HasPrefix(mimeType, "image/") {
+			return nil, errors.New("上游尾帧地址未返回图片")
+		}
 		item := map[string]interface{}{"dataUrl": dataURL(mimeType, data), "mimeType": mimeType}
 		if len(reference.Metadata) > 0 {
 			item["metadata"] = reference.Metadata
@@ -114,15 +122,7 @@ func finishProtocolResult(ctx context.Context, config providerConfig, mode strin
 		}
 		items = append(items, item)
 	}
-	var output map[string]interface{}
-	switch mode {
-	case "image":
-		output = map[string]interface{}{"mode": "image", "images": items}
-	case "video":
-		output = map[string]interface{}{"mode": "video", "video": items[0]}
-	default:
-		output = map[string]interface{}{"mode": "audio", "audio": items[0]}
-	}
+	output := protocolMediaOutput(mode, items, references)
 	attachProtocolUsage(output, mode, result)
 	return output, nil
 }

@@ -1,0 +1,36 @@
+---
+title: MidCloud 中转 Seedance 2.5
+description: 在 MidCloud 视频线路上选择 Seedance 2.5 标准版或 Flash，配置模型并核对请求
+---
+
+# MidCloud 中转 Seedance 2.5 视频生成
+
+使用 MidCloud 的方舟兼容接口提交文生视频、首帧或首尾帧生成、多模态参考、视频编辑及延展任务。
+
+1. 在「后台 → 插件管理」启用 `midcloud-seedance-25.yingce-plugin`。若列表中没有该插件，先上传安装包。
+2. 在「渠道与模型」将渠道地址设为 `https://ai.mid-cloud.cn`，填写 MidCloud 令牌并拉取模型。插件负责添加 `/doubao`。
+3. 在 2.5 视频线路选择「MidCloud 中转 Seedance 2.5 视频生成」，填写令牌可用的上游模型 ID。检查各价格档独立指定的上游模型，应用对应视频预设并核对计费。
+4. 在「请求协议」中使用「校验请求与响应」检查本地映射。实际生成会产生上游费用。
+
+| 型号 | 上游模型 ID | 分辨率 | 图片、视频、音频数量上限 |
+| --- | --- | --- | --- |
+| 标准版 | `doubao-seedance-2-5-260628` | 480p、720p、1080p | 30、10、10 |
+| Flash | `doubao-seedance-2-5-flash-261115` | 480p、720p | 10、5、5 |
+
+型号和限额来自项目的 2.5 预设，实际可用性取决于令牌分组。向旧部署单独上传插件时，可在「能力与参数」手动配置文生视频、图生视频、参考生视频及音频生视频。时长为 4 至 30 秒，默认 5 秒，默认画幅为 `adaptive`，默认分辨率为 720p。参考视频和参考音频各自的总时长上限为 30 秒。素材发送方式选择协议默认或 URL，确保中转服务能读取原始文件。
+
+## 自动时长和尾帧
+
+- 在自由画布、创作目录或视频工作台选择「自动」，请求会发送整数 `duration: -1`。指定 2.5 视频编辑时也使用该值。按秒和 Token 计价时，先用 30 秒估算预留金额，实际结算依据成片时长或有效的上游用量。缺少可靠结算依据的订单会进入待核对。如果渠道只配置了固定秒数的价格档，请补一个不限定时长的档位。
+- 生成请求默认发送 `return_last_frame: true`。若上游返回顶层或 `content` 内的 `last_frame_url`，平台保存视频，并把图片单独登记为「任务标题 · 尾帧」。若尾帧下载失败，可在任务中心重试保存，已保存的视频会继续使用。`return_last_frame: false` 可关闭上游尾帧请求。
+- 这两项功能随前后端一起升级。已发布的逻辑模型若缺少「自动」，请从渠道同步能力与参数并重新发布相应的逻辑模型。自动时长和尾帧返回取决于 MidCloud 网关和令牌分组。
+
+## 核对请求
+
+渠道从根地址请求 `GET /v1/models`。使用已有的 2.0 渠道时，仅为 2.5 型号更换协议。保存后重新打开模型，确认显示「MidCloud 中转 Seedance 2.5 视频生成」。若仍提示「请使用 MidCloud 令牌可见的 Seedance 2.0」并记录 `request_not_sent`，请检查任务实际命中的渠道和价格档位。
+
+- [创建任务](https://ai-mid-cloud.apifox.cn/523601400e0)使用 `POST /doubao/api/v3/contents/generations/tasks`。首尾帧自动使用自适应画幅。普通参考素材可指定画幅。
+- 文生视频和首尾帧模式请将 `providerOptions.midcloud-seedance-25.omni_reference_task_type` 留空或设为 `auto`，插件会省略该字段。多模态参考可设为 `reference`。编辑用 `edit`，延展用 `extend`，两者均需提供参考视频。编辑时自动发送 `duration: -1`，延展保留所选时长。
+- [查询任务](https://ai-mid-cloud.apifox.cn/523601401e0)使用创建响应的 `id` 请求 `GET /doubao/api/v3/contents/generations/tasks/{task_id}`。成功后从 `content.video_url` 或顶层 `video_url` 下载视频。
+
+如果上游返回 `not configured for any group`，请用相同令牌核对[模型列表](https://ai-mid-cloud.apifox.cn/523309727e0)并确认令牌分组权限。分享错误记录前请隐藏密钥、签名和个人信息。

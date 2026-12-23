@@ -408,6 +408,9 @@ func (s *Service) prepareLogicalTaskRetry(task *model.Task, input map[string]any
 	if err != nil {
 		return err
 	}
+	if intent.requiredProtocol != "" && string(routed.ChannelModel.Protocol) != intent.requiredProtocol {
+		return ModelCapabilityNotSupported("视频编辑任务无法切换到其他协议")
+	}
 	input = applyRoutedProviderSelection(input, routed)
 	previousBinding := task.ProtocolBindingJSON
 	task.ProtocolBindingJSON, err = s.captureTaskProtocolBinding(input, &routed.ChannelModel)

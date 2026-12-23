@@ -56,8 +56,8 @@
   "apiVersion": "yingce.plugin/v2",
   "id": "minimax-h3-self-hosted",
   "name": "MiniMax H3 自部署视频 API",
-  "version": "1.0.0",
-  "author": "影策",
+  "version": "1.0.1",
+  "author": "中云",
   "description": "适配 MidCloud MiniMax-H3 自部署异步视频生成接口。",
   "permissions": [
     "generation.run",

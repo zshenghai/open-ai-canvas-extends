@@ -142,6 +142,7 @@ export type LogicalModelQuote = {
     quantity: number;
     amountMicrocredits: number;
     estimated: boolean;
+    automaticVideoSeconds?: number;
     videoTokenEstimate?: {
         formulaTokens: number;
         reservedTokens: number;

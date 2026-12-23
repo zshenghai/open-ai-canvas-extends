@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 
 import type { CapabilityImageSize, CapabilitySpec, OptionConstraint } from "@/services/api/logical-models";
 import type { ChannelModel } from "@/services/api/wallet";
-import { STANDARD_IMAGE_SIZE_VALUES } from "@/lib/model-capabilities";
+import { STANDARD_IMAGE_SIZE_VALUES, videoDurationOptions } from "@/lib/model-capabilities";
 import { imageSizePresets } from "@/lib/image-size-presets";
 import { Select } from "@/components/ui/base/select";
 import { ImageParameterInput } from "@/components/image-parameter-fields";
@@ -130,7 +130,11 @@ export function capabilitySpecFromChannelModel(item?: ChannelModel): CapabilityS
     if (capability === "video") {
         const video = item.capabilityConfig?.video;
         if (!video) return null;
-        const duration: OptionConstraint = video.duration.selection === "enum" ? { values: video.duration.values || [] } : { min: video.duration.min, max: video.duration.max, step: video.duration.step };
+        const duration: OptionConstraint = video.duration.automatic
+            ? { values: [...videoDurationOptions(video), -1] }
+            : video.duration.selection === "enum"
+              ? { values: video.duration.values || [] }
+              : { min: video.duration.min, max: video.duration.max, step: video.duration.step };
         return {
             version: 1,
             capability,
